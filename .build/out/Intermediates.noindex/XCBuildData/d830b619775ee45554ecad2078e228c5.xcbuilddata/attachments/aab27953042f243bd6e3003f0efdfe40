@@ -1,0 +1,189 @@
+{
+  "" : {
+    "diagnostics" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/DeWaltRadioKit-primary.dia",
+    "emit-module-dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/DeWaltRadioKit-primary-emit-module.d",
+    "emit-module-diagnostics" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/DeWaltRadioKit-primary-emit-module.dia",
+    "pch" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/DeWaltRadioKit-primary-Bridging-header.pch",
+    "swift-dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/DeWaltRadioKit-primary.swiftdeps"
+  },
+  "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/Sources/DeWaltRadioKit/Backend/Errors/AuthorizationCodeStoreError.swift" : {
+    "const-values" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/AuthorizationCodeStoreError.swiftconstvalues",
+    "dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/AuthorizationCodeStoreError.d",
+    "diagnostics" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/AuthorizationCodeStoreError.dia",
+    "index-unit-output-path" : "/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/AuthorizationCodeStoreError.o",
+    "llvm-bc" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/AuthorizationCodeStoreError.bc",
+    "object" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/AuthorizationCodeStoreError.o",
+    "swift-dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/AuthorizationCodeStoreError.swiftdeps",
+    "swiftmodule" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/AuthorizationCodeStoreError~partial.swiftmodule"
+  },
+  "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/Sources/DeWaltRadioKit/Backend/Errors/RadioProtocolError.swift" : {
+    "const-values" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioProtocolError.swiftconstvalues",
+    "dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioProtocolError.d",
+    "diagnostics" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioProtocolError.dia",
+    "index-unit-output-path" : "/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioProtocolError.o",
+    "llvm-bc" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioProtocolError.bc",
+    "object" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioProtocolError.o",
+    "swift-dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioProtocolError.swiftdeps",
+    "swiftmodule" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioProtocolError~partial.swiftmodule"
+  },
+  "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/Sources/DeWaltRadioKit/Backend/Extensions/Data.swift" : {
+    "const-values" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/Data.swiftconstvalues",
+    "dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/Data.d",
+    "diagnostics" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/Data.dia",
+    "index-unit-output-path" : "/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/Data.o",
+    "llvm-bc" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/Data.bc",
+    "object" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/Data.o",
+    "swift-dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/Data.swiftdeps",
+    "swiftmodule" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/Data~partial.swiftmodule"
+  },
+  "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/Sources/DeWaltRadioKit/Backend/Managers/RadioBluetoothController.swift" : {
+    "const-values" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioBluetoothController.swiftconstvalues",
+    "dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioBluetoothController.d",
+    "diagnostics" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioBluetoothController.dia",
+    "index-unit-output-path" : "/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioBluetoothController.o",
+    "llvm-bc" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioBluetoothController.bc",
+    "object" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioBluetoothController.o",
+    "swift-dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioBluetoothController.swiftdeps",
+    "swiftmodule" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioBluetoothController~partial.swiftmodule"
+  },
+  "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/Sources/DeWaltRadioKit/Backend/Models/AuthorizationCodeStore.swift" : {
+    "const-values" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/AuthorizationCodeStore.swiftconstvalues",
+    "dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/AuthorizationCodeStore.d",
+    "diagnostics" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/AuthorizationCodeStore.dia",
+    "index-unit-output-path" : "/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/AuthorizationCodeStore.o",
+    "llvm-bc" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/AuthorizationCodeStore.bc",
+    "object" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/AuthorizationCodeStore.o",
+    "swift-dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/AuthorizationCodeStore.swiftdeps",
+    "swiftmodule" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/AuthorizationCodeStore~partial.swiftmodule"
+  },
+  "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/Sources/DeWaltRadioKit/Backend/Models/PacketReassembler.swift" : {
+    "const-values" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/PacketReassembler.swiftconstvalues",
+    "dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/PacketReassembler.d",
+    "diagnostics" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/PacketReassembler.dia",
+    "index-unit-output-path" : "/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/PacketReassembler.o",
+    "llvm-bc" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/PacketReassembler.bc",
+    "object" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/PacketReassembler.o",
+    "swift-dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/PacketReassembler.swiftdeps",
+    "swiftmodule" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/PacketReassembler~partial.swiftmodule"
+  },
+  "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/Sources/DeWaltRadioKit/Backend/Models/Radio/AudioParameters.swift" : {
+    "const-values" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/AudioParameters.swiftconstvalues",
+    "dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/AudioParameters.d",
+    "diagnostics" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/AudioParameters.dia",
+    "index-unit-output-path" : "/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/AudioParameters.o",
+    "llvm-bc" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/AudioParameters.bc",
+    "object" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/AudioParameters.o",
+    "swift-dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/AudioParameters.swiftdeps",
+    "swiftmodule" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/AudioParameters~partial.swiftmodule"
+  },
+  "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/Sources/DeWaltRadioKit/Backend/Models/Radio/DiscoveredRadio.swift" : {
+    "const-values" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/DiscoveredRadio.swiftconstvalues",
+    "dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/DiscoveredRadio.d",
+    "diagnostics" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/DiscoveredRadio.dia",
+    "index-unit-output-path" : "/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/DiscoveredRadio.o",
+    "llvm-bc" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/DiscoveredRadio.bc",
+    "object" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/DiscoveredRadio.o",
+    "swift-dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/DiscoveredRadio.swiftdeps",
+    "swiftmodule" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/DiscoveredRadio~partial.swiftmodule"
+  },
+  "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/Sources/DeWaltRadioKit/Backend/Models/Radio/RadioState.swift" : {
+    "const-values" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioState.swiftconstvalues",
+    "dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioState.d",
+    "diagnostics" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioState.dia",
+    "index-unit-output-path" : "/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioState.o",
+    "llvm-bc" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioState.bc",
+    "object" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioState.o",
+    "swift-dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioState.swiftdeps",
+    "swiftmodule" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioState~partial.swiftmodule"
+  },
+  "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/Sources/DeWaltRadioKit/Backend/Models/Radio/StatusRecord.swift" : {
+    "const-values" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/StatusRecord.swiftconstvalues",
+    "dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/StatusRecord.d",
+    "diagnostics" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/StatusRecord.dia",
+    "index-unit-output-path" : "/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/StatusRecord.o",
+    "llvm-bc" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/StatusRecord.bc",
+    "object" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/StatusRecord.o",
+    "swift-dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/StatusRecord.swiftdeps",
+    "swiftmodule" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/StatusRecord~partial.swiftmodule"
+  },
+  "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/Sources/DeWaltRadioKit/Backend/Models/RadioProtocol/RadioCommandEncoder.swift" : {
+    "const-values" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioCommandEncoder.swiftconstvalues",
+    "dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioCommandEncoder.d",
+    "diagnostics" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioCommandEncoder.dia",
+    "index-unit-output-path" : "/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioCommandEncoder.o",
+    "llvm-bc" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioCommandEncoder.bc",
+    "object" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioCommandEncoder.o",
+    "swift-dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioCommandEncoder.swiftdeps",
+    "swiftmodule" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioCommandEncoder~partial.swiftmodule"
+  },
+  "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/Sources/DeWaltRadioKit/Backend/Models/RadioProtocol/RadioResponseDecoder.swift" : {
+    "const-values" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioResponseDecoder.swiftconstvalues",
+    "dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioResponseDecoder.d",
+    "diagnostics" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioResponseDecoder.dia",
+    "index-unit-output-path" : "/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioResponseDecoder.o",
+    "llvm-bc" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioResponseDecoder.bc",
+    "object" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioResponseDecoder.o",
+    "swift-dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioResponseDecoder.swiftdeps",
+    "swiftmodule" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioResponseDecoder~partial.swiftmodule"
+  },
+  "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/Sources/DeWaltRadioKit/Backend/Types/Radio/BluetoothAvailability.swift" : {
+    "const-values" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/BluetoothAvailability.swiftconstvalues",
+    "dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/BluetoothAvailability.d",
+    "diagnostics" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/BluetoothAvailability.dia",
+    "index-unit-output-path" : "/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/BluetoothAvailability.o",
+    "llvm-bc" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/BluetoothAvailability.bc",
+    "object" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/BluetoothAvailability.o",
+    "swift-dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/BluetoothAvailability.swiftdeps",
+    "swiftmodule" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/BluetoothAvailability~partial.swiftmodule"
+  },
+  "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/Sources/DeWaltRadioKit/Backend/Types/Radio/ConnectivityStatus.swift" : {
+    "const-values" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/ConnectivityStatus.swiftconstvalues",
+    "dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/ConnectivityStatus.d",
+    "diagnostics" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/ConnectivityStatus.dia",
+    "index-unit-output-path" : "/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/ConnectivityStatus.o",
+    "llvm-bc" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/ConnectivityStatus.bc",
+    "object" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/ConnectivityStatus.o",
+    "swift-dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/ConnectivityStatus.swiftdeps",
+    "swiftmodule" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/ConnectivityStatus~partial.swiftmodule"
+  },
+  "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/Sources/DeWaltRadioKit/Backend/Types/Radio/RadioConnectionState.swift" : {
+    "const-values" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioConnectionState.swiftconstvalues",
+    "dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioConnectionState.d",
+    "diagnostics" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioConnectionState.dia",
+    "index-unit-output-path" : "/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioConnectionState.o",
+    "llvm-bc" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioConnectionState.bc",
+    "object" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioConnectionState.o",
+    "swift-dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioConnectionState.swiftdeps",
+    "swiftmodule" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioConnectionState~partial.swiftmodule"
+  },
+  "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/Sources/DeWaltRadioKit/Backend/Types/Radio/RadioSource.swift" : {
+    "const-values" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioSource.swiftconstvalues",
+    "dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioSource.d",
+    "diagnostics" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioSource.dia",
+    "index-unit-output-path" : "/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioSource.o",
+    "llvm-bc" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioSource.bc",
+    "object" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioSource.o",
+    "swift-dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioSource.swiftdeps",
+    "swiftmodule" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioSource~partial.swiftmodule"
+  },
+  "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/Sources/DeWaltRadioKit/Backend/Types/RadioProtocol/RadioCommand.swift" : {
+    "const-values" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioCommand.swiftconstvalues",
+    "dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioCommand.d",
+    "diagnostics" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioCommand.dia",
+    "index-unit-output-path" : "/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioCommand.o",
+    "llvm-bc" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioCommand.bc",
+    "object" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioCommand.o",
+    "swift-dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioCommand.swiftdeps",
+    "swiftmodule" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioCommand~partial.swiftmodule"
+  },
+  "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/Sources/DeWaltRadioKit/Backend/Types/RadioProtocol/RadioResponse.swift" : {
+    "const-values" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioResponse.swiftconstvalues",
+    "dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioResponse.d",
+    "diagnostics" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioResponse.dia",
+    "index-unit-output-path" : "/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioResponse.o",
+    "llvm-bc" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioResponse.bc",
+    "object" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioResponse.o",
+    "swift-dependencies" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioResponse.swiftdeps",
+    "swiftmodule" : "/Users/vdkdamian/Novem/Projecten/DeWalt Radio/dewalt-radio-kit/.build/out/Intermediates.noindex/dewalt-radio-kit.build/Debug/DeWaltRadioKit-t.build/Objects-normal/arm64/RadioResponse~partial.swiftmodule"
+  }
+}
