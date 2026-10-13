@@ -1,7 +1,0 @@
-Target dependency graph (3 targets)
-Target 'AllExcludingTests' in project 'Aggregate'
-➜ Explicit dependency on target 'DeWaltRadioKit-product' in project 'dewalt-radio-kit'
-➜ Explicit dependency on target 'DeWaltRadioKit' in project 'dewalt-radio-kit'
-Target 'DeWaltRadioKit-product' in project 'dewalt-radio-kit'
-➜ Explicit dependency on target 'DeWaltRadioKit' in project 'dewalt-radio-kit'
-Target 'DeWaltRadioKit' in project 'dewalt-radio-kit' (no dependencies)
