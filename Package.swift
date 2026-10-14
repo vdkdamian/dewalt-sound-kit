@@ -3,19 +3,19 @@
 import PackageDescription
 
 let package = Package(
-    name: "dewalt-radio-kit",
+    name: "dewalt-sound-kit",
     platforms: [
         .iOS(.v17),
         .macOS(.v14),
     ],
     products: [
-        .library(name: "DeWaltRadioKit", targets: ["DeWaltRadioKit"]),
+        .library(name: "DeWaltSoundKit", targets: ["DeWaltSoundKit"]),
     ],
     targets: [
-        .target(name: "DeWaltRadioKit"),
+        .target(name: "DeWaltSoundKit"),
         .testTarget(
-            name: "DeWaltRadioKitTests",
-            dependencies: ["DeWaltRadioKit"]
+            name: "DeWaltSoundKitTests",
+            dependencies: ["DeWaltSoundKit"]
         ),
     ]
 )
