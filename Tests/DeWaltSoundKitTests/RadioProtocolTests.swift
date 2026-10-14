@@ -40,6 +40,40 @@ final class RadioProtocolTests: XCTestCase {
         )
     }
 
+    func testSourceAndTuningCommandsMatchRecoveredLayouts() throws {
+        XCTAssertEqual(
+            RadioCommandEncoder.selectSource(.dab, language: 1),
+            Data([0x11, 0x02, 0, 0, 0, 1])
+        )
+        XCTAssertEqual(
+            try RadioCommandEncoder.tuneFM(9_870),
+            Data([0x03, 0, 0x30, 0x39, 0x38, 0x37, 0x30])
+        )
+        XCTAssertEqual(RadioCommandEncoder.scanFM(upward: true), Data([0x03, 1]))
+        XCTAssertEqual(RadioCommandEncoder.scanFM(upward: false), Data([0x03, 2]))
+        XCTAssertEqual(RadioCommandEncoder.scanDAB(), Data([0x09, 0]))
+        XCTAssertEqual(RadioCommandEncoder.requestDABStationList(), Data([0x41, 0]))
+    }
+
+    func testPresetAndEqualizerCommandsMatchRecoveredLayouts() throws {
+        XCTAssertEqual(
+            try RadioCommandEncoder.selectFMPreset(12),
+            Data([0x01, 12] + Array(repeating: 0, count: 13))
+        )
+        XCTAssertEqual(
+            RadioCommandEncoder.selectDABStation(index: 7),
+            Data([0x07, 0, 7, 0, 0, 0])
+        )
+        XCTAssertEqual(
+            try RadioCommandEncoder.clearDABPreset(3),
+            Data([0x08, 3, 255, 0, 0, 0])
+        )
+        XCTAssertEqual(
+            RadioCommandEncoder.equalizerPreset(.outdoor),
+            Data([0x10, 1])
+        )
+    }
+
     func testDecodesAudioParameters() throws {
         let response = try RadioResponseDecoder.decode(Data([0x00, 12, 2, 3, 4]))
         XCTAssertEqual(
@@ -62,6 +96,43 @@ final class RadioProtocolTests: XCTestCase {
                 dabStationCount: 17
             ))
         )
+    }
+
+    func testDecodesFMStationAndPresetName() throws {
+        let response = try RadioResponseDecoder.decode(Data([
+            0x02, 4, 0x30, 0x39, 0x38, 0x37, 0x30,
+            0x00, 0x52, 0x00, 0x6F, 0x00, 0x63, 0x00, 0x6B,
+        ]))
+        XCTAssertEqual(
+            response,
+            .fmPreset(FMStation(preset: 4, frequencyHundredthsMHz: 9_870, name: "Rock"))
+        )
+    }
+
+    func testDecodesDABRecordsAndInactiveMarker() throws {
+        XCTAssertEqual(
+            try RadioResponseDecoder.decode(Data([
+                0x15, 7, 0x00, 0x3F, 0x00, 0x4E, 0x00, 0x65, 0x00, 0x77, 0x00, 0x73,
+            ])),
+            .dabStation(DABStation(preset: 0, stationIndex: 7, name: "News", isActive: false))
+        )
+        XCTAssertEqual(
+            try RadioResponseDecoder.decode(Data([0x10, 1])),
+            .equalizerPreset(.outdoor, rawValue: 1)
+        )
+    }
+
+    func testAlbumArtCommandRemainsOpaque() throws {
+        XCTAssertEqual(
+            try RadioResponseDecoder.decode(Data([0x51, 1, 2, 3])),
+            .albumArt(Data([1, 2, 3]))
+        )
+    }
+
+    func testInformationIdentifiersFollowAndroidBytePairFormatting() {
+        let state = RadioState(rawInformation: Data([0, 2, 1, 4]))
+        XCTAssertEqual(state.modelIdentifier, "2")
+        XCTAssertEqual(state.firmwareVersionIdentifier, "14")
     }
 
     func testDecodesConnectivityAndPower() throws {

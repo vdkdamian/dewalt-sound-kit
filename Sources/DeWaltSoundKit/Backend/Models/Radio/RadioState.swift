@@ -10,6 +10,12 @@ import struct Foundation.Data
 public struct RadioState: Equatable, Sendable {
     
     public internal(set) var audioParameters: AudioParameters?
+    public internal(set) var currentFMStation: FMStation?
+    public internal(set) var fmPresets: [FMStation]
+    public internal(set) var currentDABStation: DABStation?
+    public internal(set) var dabPresets: [DABStation]
+    public internal(set) var dabStations: [DABStation]
+    public internal(set) var equalizerPreset: EqualizerPreset?
     public internal(set) var status: StatusRecord?
     public internal(set) var isPoweredOn: Bool?
     /// The INFO response layout is not documented, so the payload is preserved verbatim.
@@ -17,13 +23,45 @@ public struct RadioState: Equatable, Sendable {
 
     public init(
         audioParameters: AudioParameters? = nil,
+        currentFMStation: FMStation? = nil,
+        fmPresets: [FMStation] = [],
+        currentDABStation: DABStation? = nil,
+        dabPresets: [DABStation] = [],
+        dabStations: [DABStation] = [],
+        equalizerPreset: EqualizerPreset? = nil,
         status: StatusRecord? = nil,
         isPoweredOn: Bool? = nil,
         rawInformation: Data? = nil
     ) {
         self.audioParameters = audioParameters
+        self.currentFMStation = currentFMStation
+        self.fmPresets = fmPresets
+        self.currentDABStation = currentDABStation
+        self.dabPresets = dabPresets
+        self.dabStations = dabStations
+        self.equalizerPreset = equalizerPreset
         self.status = status
         self.isPoweredOn = isPoweredOn
         self.rawInformation = rawInformation
+    }
+
+    public var favorites: [RadioFavorite] {
+        fmPresets.map(RadioFavorite.fm) + dabPresets.map(RadioFavorite.dab)
+    }
+
+    /// The Android client forms these values by concatenating the decimal values of INFO bytes 1/2
+    /// and 3/4. They are identifiers, not enough evidence for a marketing model name or semver.
+    public var modelIdentifier: String? {
+        decimalPair(at: 0)
+    }
+
+    public var firmwareVersionIdentifier: String? {
+        decimalPair(at: 2)
+    }
+
+    private func decimalPair(at index: Int) -> String? {
+        guard let rawInformation, rawInformation.count >= index + 2 else { return nil }
+        let bytes = [UInt8](rawInformation)
+        return Int("\(bytes[index])\(bytes[index + 1])").map(String.init)
     }
 }

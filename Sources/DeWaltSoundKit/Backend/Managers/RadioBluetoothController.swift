@@ -23,7 +23,10 @@ public final class RadioBluetoothController {
     public private(set) var connectionState: RadioConnectionState = .disconnected
     public private(set) var discoveredRadios: [DiscoveredRadio] = []
     public private(set) var connectedRadio: DiscoveredRadio?
+    public private(set) var lastKnownRadio: DiscoveredRadio?
     public private(set) var radioState = RadioState()
+    /// False means retained values are a last-known snapshot rather than confirmed live state.
+    public private(set) var radioStateIsLive = false
     /// The most recent problem that was not thrown from a method call, such as a dropped link
     /// or a malformed packet.
     public private(set) var lastError: String?
@@ -52,6 +55,7 @@ public final class RadioBluetoothController {
     @ObservationIgnored private var isAutomaticScan = false
     @ObservationIgnored private var automaticReconnectTarget: UUID?
     @ObservationIgnored private var automaticScanTimeoutTask: Task<Void, Never>?
+    @ObservationIgnored private var radioStateRadioID: UUID?
 
     /// Bumped whenever the connection is torn down, so a suspended flow can tell it has been superseded.
     @ObservationIgnored private var connectionGeneration = 0
@@ -67,6 +71,10 @@ public final class RadioBluetoothController {
         self.delegateProxy = delegateProxy
         centralManager = CBCentralManager(delegate: delegateProxy, queue: .main)
         delegateProxy.controller = self
+    }
+
+    public var hasConfiguredRadio: Bool {
+        knownRadioStore.radioID() != nil
     }
 
     public func startScanning() throws {
@@ -105,9 +113,13 @@ public final class RadioBluetoothController {
         cancelAutomaticScan()
         centralManager.stopScan()
         resetConnectionData(keepingDiscovery: true)
+        if radioStateRadioID != radioID {
+            radioState = RadioState()
+        }
         let session = connectionGeneration
         activePeripheral = peripheral
         connectedRadio = discoveredRadios.first(where: { $0.id == radioID })
+        lastKnownRadio = connectedRadio
         peripheral.delegate = delegateProxy
         connectionState = .connecting
         lastError = nil
@@ -254,6 +266,130 @@ public final class RadioBluetoothController {
         try await send(packet)
     }
 
+    public func setSource(_ source: RadioSource) async throws {
+        try requireAuthorization()
+        try await send(RadioCommandEncoder.selectSource(
+            source,
+            language: radioState.status?.language ?? 1
+        ))
+    }
+
+    public func setEqualizer(bass: Int, middle: Int, treble: Int) async throws {
+        try requireAuthorization()
+        guard let confirmed = radioState.audioParameters else {
+            throw RadioBluetoothError.audioParametersUnavailable
+        }
+        guard (0...8).contains(bass), (0...8).contains(middle), (0...8).contains(treble) else {
+            throw RadioProtocolError.valueOutOfRange("equalizer")
+        }
+        try await send(RadioCommandEncoder.audioParameters(
+            volume: confirmed.volume,
+            treble: UInt8(treble),
+            middle: UInt8(middle),
+            bass: UInt8(bass)
+        ))
+    }
+
+    public func applyEqualizerPreset(_ preset: EqualizerPreset) async throws {
+        try requireAuthorization()
+        try await send(RadioCommandEncoder.equalizerPreset(preset))
+    }
+
+    public func tuneFM(to frequencyHundredthsMHz: Int) async throws {
+        try requireAuthorization()
+        try await send(RadioCommandEncoder.tuneFM(frequencyHundredthsMHz))
+    }
+
+    public func scanFM(upward: Bool) async throws {
+        try requireAuthorization()
+        try await send(RadioCommandEncoder.scanFM(upward: upward))
+    }
+
+    public func scanDAB() async throws {
+        try requireAuthorization()
+        try await send(RadioCommandEncoder.scanDAB())
+    }
+
+    public func requestDABStationList() async throws {
+        try requireAuthorization()
+        try await send(RadioCommandEncoder.requestDABStationList())
+    }
+
+    public func selectDABStation(index: UInt8) async throws {
+        try requireAuthorization()
+        try await send(RadioCommandEncoder.selectDABStation(index: index))
+    }
+
+    public func selectFavorite(_ favorite: RadioFavorite) async throws {
+        try requireAuthorization()
+        switch favorite {
+        case let .fm(station):
+            if radioState.status?.source != .fm {
+                try await setSource(.fm)
+            }
+            try await send(RadioCommandEncoder.selectFMPreset(station.preset))
+        case let .dab(station):
+            if radioState.status?.source != .dab {
+                try await setSource(.dab)
+            }
+            try await send(RadioCommandEncoder.selectDABPreset(station.preset))
+        }
+    }
+
+    public func storeCurrentFMFavorite() async throws {
+        try requireAuthorization()
+        guard let station = radioState.currentFMStation else {
+            throw RadioBluetoothError.radioNotReady
+        }
+        if radioState.fmPresets.contains(where: {
+            (($0.preset == station.preset) && station.preset > 0) ||
+            $0.frequencyHundredthsMHz == station.frequencyHundredthsMHz
+        }) {
+            return
+        }
+        guard let slot = firstAvailablePreset(in: radioState.fmPresets.map(\.preset)) else {
+            throw RadioProtocolError.valueOutOfRange("FM presets are full")
+        }
+        try await send(RadioCommandEncoder.storeFMPreset(
+            slot,
+            frequencyHundredthsMHz: station.frequencyHundredthsMHz,
+            name: station.name
+        ))
+    }
+
+    public func toggleCurrentDABFavorite() async throws {
+        try requireAuthorization()
+        guard let station = radioState.currentDABStation else {
+            throw RadioBluetoothError.radioNotReady
+        }
+        if let existing = radioState.dabPresets.first(where: {
+            (($0.preset == station.preset) && station.preset > 0) || $0.stationIndex == station.stationIndex
+        }) {
+            try await send(RadioCommandEncoder.clearDABPreset(existing.preset))
+            return
+        }
+        guard let slot = firstAvailablePreset(in: radioState.dabPresets.map(\.preset)) else {
+            throw RadioProtocolError.valueOutOfRange("DAB presets are full")
+        }
+        try await send(RadioCommandEncoder.storeDABPreset(slot, stationIndex: station.stationIndex))
+    }
+
+    public func removeDABFavorite(_ station: DABStation) async throws {
+        try requireAuthorization()
+        try await send(RadioCommandEncoder.clearDABPreset(station.preset))
+    }
+
+    private func requireAuthorization() throws {
+        guard connectionState == .authorized else {
+            throw RadioBluetoothError.notAuthorized
+        }
+    }
+
+    /// The recovered application exposes twelve radio-side preset positions.
+    private func firstAvailablePreset(in used: [UInt8]) -> UInt8? {
+        (UInt8(1)...UInt8(12)).first { !used.contains($0) }
+    }
+
     // MARK: - Connection flow
 
     private func establishLink(to peripheral: CBPeripheral, session: Int) async throws {
@@ -329,6 +465,7 @@ public final class RadioBluetoothController {
         )
         try codeStore.save(code, for: peripheral.identifier)
         knownRadioStore.save(peripheral.identifier)
+        radioStateRadioID = peripheral.identifier
         logger.info("Authorization code persisted for peripheral \(peripheral.identifier.uuidString, privacy: .public)")
         logger.info("Remembered peripheral for automatic reconnection")
         connectionState = .authorized
@@ -479,16 +616,41 @@ public final class RadioBluetoothController {
     // MARK: - Responses
 
     private func handle(_ response: RadioResponse) {
+        if connectionState == .authorized {
+            radioStateIsLive = true
+        }
         switch response {
         case let .audioParameters(parameters):
             radioState.audioParameters = parameters
+
+        case let .fmNowPlaying(station):
+            radioState.currentFMStation = station
+
+        case let .fmPreset(station):
+            updateFMPreset(station)
+
+        case let .dabNowPlaying(station):
+            radioState.currentDABStation = station
+
+        case let .dabPreset(station):
+            updateDABPreset(station)
+
+        case let .dabStation(station):
+            updateDABStation(station)
+
+        case let .equalizerPreset(preset, _):
+            radioState.equalizerPreset = preset
 
         case let .status(status):
             radioState.status = status
 
         case let .information(payload):
-            // The recovered research does not document fields within this payload.
+            // RadioState exposes only the two byte-pair identifiers confirmed in the Android client.
             radioState.rawInformation = payload
+
+        case .albumArt:
+            // The payload meaning is unverified. Keep it out of user-facing radio state.
+            break
 
         case let .power(isOn):
             radioState.isPoweredOn = isOn
@@ -503,6 +665,28 @@ public final class RadioBluetoothController {
 
         case .unknown:
             break
+        }
+    }
+
+    private func updateFMPreset(_ station: FMStation) {
+        radioState.fmPresets.removeAll { $0.preset == station.preset }
+        guard station.preset > 0, station.frequencyHundredthsMHz > 0 else { return }
+        radioState.fmPresets.append(station)
+        radioState.fmPresets.sort { $0.preset < $1.preset }
+    }
+
+    private func updateDABPreset(_ station: DABStation) {
+        radioState.dabPresets.removeAll { $0.preset == station.preset }
+        guard station.preset > 0, station.stationIndex != 255 else { return }
+        radioState.dabPresets.append(station)
+        radioState.dabPresets.sort { $0.preset < $1.preset }
+    }
+
+    private func updateDABStation(_ station: DABStation) {
+        radioState.dabStations.removeAll { $0.stationIndex == station.stationIndex }
+        radioState.dabStations.append(station)
+        radioState.dabStations.sort {
+            $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
         }
     }
 
@@ -618,7 +802,7 @@ public final class RadioBluetoothController {
         authorizationTimeoutTask?.cancel()
         authorizationTimeoutTask = nil
         authorizationHandshake.reset()
-        radioState = RadioState()
+        radioStateIsLive = false
         if !keepingDiscovery {
             discoveredRadios = []
             peripherals = [:]
@@ -746,18 +930,24 @@ extension RadioBluetoothController {
 
     fileprivate func didDisconnect(_ peripheral: CBPeripheral, error: (any Error)?) {
         logger.info("Disconnected from \(peripheral.identifier.uuidString, privacy: .public)")
+        let wasRequested = connectionState == .disconnecting
         let shouldKeepFailure = preserveFailureOnDisconnect
         preserveFailureOnDisconnect = false
         guard let error, !shouldKeepFailure else {
             resetConnectionData(keepingDiscovery: true)
             if !shouldKeepFailure {
                 connectionState = .disconnected
+                if !wasRequested {
+                    startAutomaticScan()
+                }
             }
             return
         }
         let failure = RadioBluetoothError.disconnected(error.localizedDescription)
         resetConnectionData(keepingDiscovery: true, reason: failure)
-        reportError(failure.localizedDescription)
+        connectionState = .disconnected
+        logger.error("\(failure.localizedDescription, privacy: .public)")
+        startAutomaticScan()
     }
 
     fileprivate func didDiscoverServices(error: (any Error)?) {

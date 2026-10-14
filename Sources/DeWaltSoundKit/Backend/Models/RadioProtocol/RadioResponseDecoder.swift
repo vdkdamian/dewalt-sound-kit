@@ -25,6 +25,40 @@ public enum RadioResponseDecoder {
                 bass: bytes[4]
             ))
 
+        case RadioCommand.fmNowPlaying, RadioCommand.fmPreset:
+            try require(bytes, count: 7, command: command)
+            let station = FMStation(
+                preset: bytes[1],
+                frequencyHundredthsMHz: try decodeFrequency(bytes[2...6], command: command),
+                name: decodeName(Data(bytes.dropFirst(7)))
+            )
+            return command == RadioCommand.fmNowPlaying ? .fmNowPlaying(station) : .fmPreset(station)
+
+        case RadioCommand.dabNowPlaying, RadioCommand.dabPreset:
+            try require(bytes, count: 3, command: command)
+            let decoded = decodeDABName(Data(bytes.dropFirst(3)))
+            let station = DABStation(
+                preset: bytes[1],
+                stationIndex: bytes[2],
+                name: decoded.name,
+                isActive: decoded.isActive
+            )
+            return command == RadioCommand.dabNowPlaying ? .dabNowPlaying(station) : .dabPreset(station)
+
+        case RadioCommand.dabStation:
+            try require(bytes, count: 2, command: command)
+            let decoded = decodeDABName(Data(bytes.dropFirst(2)))
+            return .dabStation(DABStation(
+                preset: 0,
+                stationIndex: bytes[1],
+                name: decoded.name,
+                isActive: decoded.isActive
+            ))
+
+        case RadioCommand.equalizerPreset:
+            try require(bytes, count: 2, command: command)
+            return .equalizerPreset(EqualizerPreset(rawValue: bytes[1]), rawValue: bytes[1])
+
         case RadioCommand.status:
             try require(bytes, count: 7, command: command)
             return .status(StatusRecord(
@@ -39,6 +73,9 @@ public enum RadioResponseDecoder {
 
         case RadioCommand.information:
             return .information(Data(bytes.dropFirst()))
+
+        case RadioCommand.albumArt:
+            return .albumArt(Data(bytes.dropFirst()))
 
         case RadioCommand.connectivityAcknowledgement:
             try require(bytes, count: 2, command: command)
@@ -61,5 +98,37 @@ public enum RadioResponseDecoder {
                 actual: bytes.count
             )
         }
+    }
+
+    private static func decodeFrequency(
+        _ digits: ArraySlice<UInt8>,
+        command: UInt8
+    ) throws -> Int {
+        guard digits.allSatisfy({ (48...57).contains($0) }),
+              let frequency = Int(String(decoding: digits, as: UTF8.self))
+        else {
+            throw RadioProtocolError.incompletePacket(
+                command: command,
+                expected: 7,
+                actual: 2 + digits.count
+            )
+        }
+        return frequency
+    }
+
+    private static func decodeName(_ data: Data) -> String? {
+        guard !data.isEmpty else { return nil }
+        let usableCount = data.count - (data.count % 2)
+        guard usableCount > 0 else { return nil }
+        let decoded = String(data: data.prefix(usableCount), encoding: .utf16BigEndian)?
+            .replacingOccurrences(of: "\0", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return decoded?.isEmpty == false ? decoded : nil
+    }
+
+    private static func decodeDABName(_ data: Data) -> (name: String, isActive: Bool) {
+        let rawName = decodeName(data) ?? ""
+        guard rawName.first == "?" else { return (rawName, true) }
+        return (String(rawName.dropFirst()), false)
     }
 }
