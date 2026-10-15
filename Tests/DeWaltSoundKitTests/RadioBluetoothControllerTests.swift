@@ -7,7 +7,7 @@ final class RadioBluetoothControllerTests: XCTestCase {
     func testUnavailableAdapterRejectsScanning() async {
         let harness = makeHarness()
         harness.transport.emit(.availability(.poweredOff))
-        await settle()
+        await waitUntil { harness.controller.bluetoothAvailability == .poweredOff }
 
         XCTAssertThrowsError(try harness.controller.startScanning()) { error in
             XCTAssertEqual(error as? RadioBluetoothError, .bluetoothUnavailable(.poweredOff))
@@ -17,7 +17,7 @@ final class RadioBluetoothControllerTests: XCTestCase {
     func testUnknownRadioCannotConnect() async {
         let harness = makeHarness()
         harness.transport.emit(.availability(.poweredOn))
-        await settle()
+        await waitUntil { harness.controller.bluetoothAvailability == .poweredOn }
 
         do {
             try await harness.controller.connect(to: UUID())
@@ -133,7 +133,10 @@ final class RadioBluetoothControllerTests: XCTestCase {
             name: "Test Radio",
             rssi: -42
         )))
-        await settle()
+        await waitUntil {
+            harness.controller.bluetoothAvailability == .poweredOn
+                && harness.controller.discoveredRadios.contains(where: { $0.id == radioID })
+        }
     }
 
     private func authorize(_ radioID: UUID, in harness: Harness) async throws {
@@ -148,10 +151,6 @@ final class RadioBluetoothControllerTests: XCTestCase {
         harness.transport.emit(.notification(Data([0x61, 0x01])))
         try await submit.value
         await waitUntil { harness.transport.writes.count >= 3 }
-    }
-
-    private func settle() async {
-        for _ in 0..<4 { await Task.yield() }
     }
 
     private func waitUntil(
