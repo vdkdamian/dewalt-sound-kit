@@ -1,5 +1,9 @@
 # DeWalt Sound Kit
 
+[![Linux CI](https://github.com/vdkdamian/dewalt-sound-kit/actions/workflows/linux.yml/badge.svg?branch=main)](https://github.com/vdkdamian/dewalt-sound-kit/actions/workflows/linux.yml)
+![Swift 6](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)
+![Linux x86-64 and ARM64](https://img.shields.io/badge/Linux-x86--64%20%7C%20ARM64-FCC624?logo=linux&logoColor=black)
+
 `DeWaltSoundKit` is a Swift 6 library for discovering, authorizing and controlling compatible
 DeWalt radios over Bluetooth Low Energy.
 
@@ -163,5 +167,7 @@ test suite.
 
 The Linux workflow runs all hardware-independent tests natively on both GitHub-hosted x86-64 and
 ARM64 Ubuntu runners. This validates the ARM64 compiler path independently from x86-64; it is not a
-substitute for Raspberry Pi Bluetooth hardware testing.
+substitute for Raspberry Pi Bluetooth hardware testing. The workflow uses each runner image's
+preinstalled Swift toolchain and fails before building unless the runner architecture, Swift major
+version and compiler target all match the expected Swift 6 Linux environment.
 
