@@ -1,7 +1,6 @@
 # DeWalt Sound Kit
 
 [![Linux CI](https://github.com/vdkdamian/dewalt-sound-kit/actions/workflows/linux.yml/badge.svg?branch=main)](https://github.com/vdkdamian/dewalt-sound-kit/actions/workflows/linux.yml)
-![Swift 6](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)
 ![Linux x86-64 and ARM64](https://img.shields.io/badge/Linux-x86--64%20%7C%20ARM64-FCC624?logo=linux&logoColor=black)
 
 `DeWaltSoundKit` is a Swift 6 library for discovering, authorizing and controlling compatible
