@@ -11,11 +11,24 @@ let package = Package(
     products: [
         .library(name: "DeWaltSoundKit", targets: ["DeWaltSoundKit"]),
     ],
+    dependencies: [
+        .package(url: "https://github.com/wendylabsinc/dbus.git", exact: "0.4.1"),
+    ],
     targets: [
-        .target(name: "DeWaltSoundKit"),
+        .target(
+            name: "DeWaltSoundKit",
+            dependencies: [
+                .product(
+                    name: "DBUS",
+                    package: "dbus",
+                    condition: .when(platforms: [.linux])
+                ),
+            ]
+        ),
         .testTarget(
             name: "DeWaltSoundKitTests",
             dependencies: ["DeWaltSoundKit"]
         ),
-    ]
+    ],
+    swiftLanguageModes: [.v6]
 )

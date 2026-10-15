@@ -5,8 +5,8 @@
 
 import Foundation
 
-/// Stores the opaque CoreBluetooth identifier of the last radio that completed authorization.
-/// The authorization code itself remains in the Keychain.
+/// Stores the platform transport identifier of the last radio that completed authorization.
+/// The authorization code itself remains in the platform credential store.
 struct KnownRadioStore {
 
     private static let key = "com.novem.DeWaltSound.lastAuthorizedPeripheral"

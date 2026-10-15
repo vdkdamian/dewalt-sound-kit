@@ -1,0 +1,252 @@
+import Foundation
+import XCTest
+@testable import DeWaltSoundKit
+
+@MainActor
+final class RadioBluetoothControllerTests: XCTestCase {
+    func testUnavailableAdapterRejectsScanning() async {
+        let harness = makeHarness()
+        harness.transport.emit(.availability(.poweredOff))
+        await settle()
+
+        XCTAssertThrowsError(try harness.controller.startScanning()) { error in
+            XCTAssertEqual(error as? RadioBluetoothError, .bluetoothUnavailable(.poweredOff))
+        }
+    }
+
+    func testUnknownRadioCannotConnect() async {
+        let harness = makeHarness()
+        harness.transport.emit(.availability(.poweredOn))
+        await settle()
+
+        do {
+            try await harness.controller.connect(to: UUID())
+            XCTFail("Expected an unavailable-radio error")
+        } catch {
+            XCTAssertEqual(error as? RadioBluetoothError, .radioUnavailable)
+        }
+    }
+
+    func testGATTConnectionFailureBecomesFailedState() async throws {
+        let harness = makeHarness()
+        let radioID = UUID()
+        harness.transport.connectError = BluetoothTransportError.missingStateCharacteristic
+        await discover(radioID, in: harness)
+
+        do {
+            try await harness.controller.connect(to: radioID)
+            XCTFail("Expected connection failure")
+        } catch {
+            guard case .connectionFailed = error as? RadioBluetoothError else {
+                return XCTFail("Unexpected error: \(error)")
+            }
+        }
+        guard case .failed = harness.controller.connectionState else {
+            return XCTFail("Expected failed state")
+        }
+        XCTAssertEqual(harness.transport.disconnectCount, 1)
+    }
+
+    func testConnectionTimeoutIsPropagated() async {
+        let harness = makeHarness()
+        let radioID = UUID()
+        harness.transport.connectError = BluetoothTransportError.timedOut("connecting")
+        await discover(radioID, in: harness)
+
+        await XCTAssertThrowsErrorAsync(try await harness.controller.connect(to: radioID))
+        guard case let .failed(message) = harness.controller.connectionState else {
+            return XCTFail("Expected failed state")
+        }
+        XCTAssertTrue(message.contains("timed out"))
+    }
+
+    func testAuthorizationAndUnexpectedDisconnectStartReconnectScan() async throws {
+        let harness = makeHarness()
+        let radioID = UUID()
+        await discover(radioID, in: harness)
+        try await authorize(radioID, in: harness)
+        XCTAssertEqual(harness.controller.connectionState, .authorized)
+
+        let scansBeforeDrop = harness.transport.startScanCount
+        harness.transport.emit(.disconnected(deviceID: radioID, reason: "link loss"))
+        await waitUntil { harness.transport.startScanCount > scansBeforeDrop }
+
+        XCTAssertEqual(harness.controller.connectionState, .scanning)
+        XCTAssertTrue(harness.controller.lastError?.contains("link loss") == true)
+    }
+
+    func testIntentionalDisconnectDoesNotReconnect() async throws {
+        let harness = makeHarness()
+        let radioID = UUID()
+        await discover(radioID, in: harness)
+        try await authorize(radioID, in: harness)
+        let scansBeforeDisconnect = harness.transport.startScanCount
+
+        await harness.controller.disconnect()
+        try await Task.sleep(for: .milliseconds(40))
+
+        XCTAssertEqual(harness.controller.connectionState, .disconnected)
+        XCTAssertEqual(harness.transport.startScanCount, scansBeforeDisconnect)
+    }
+
+    func testDisconnectCancelsPendingConnection() async {
+        let harness = makeHarness()
+        let radioID = UUID()
+        harness.transport.suspendConnect = true
+        await discover(radioID, in: harness)
+
+        let connection = Task { try await harness.controller.connect(to: radioID) }
+        await waitUntil { harness.transport.hasPendingConnection }
+        await harness.controller.disconnect()
+
+        do {
+            try await connection.value
+            XCTFail("Expected cancellation")
+        } catch {
+            XCTAssertTrue(error is CancellationError)
+        }
+        XCTAssertEqual(harness.controller.connectionState, .disconnected)
+    }
+
+    private func makeHarness() -> Harness {
+        let transport = MockBluetoothTransport()
+        let store = TestAuthorizationCodeStore()
+        let suite = "RadioBluetoothControllerTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        let controller = RadioBluetoothController(
+            transport: transport,
+            codeStore: store,
+            knownRadioStore: KnownRadioStore(defaults: defaults),
+            reconnectPolicy: ReconnectPolicy(
+                delays: [.zero, .milliseconds(10)],
+                scanDuration: .milliseconds(50)
+            )
+        )
+        return Harness(controller: controller, transport: transport)
+    }
+
+    private func discover(_ radioID: UUID, in harness: Harness) async {
+        harness.transport.emit(.availability(.poweredOn))
+        harness.transport.emit(.discovered(BluetoothTransportDevice(
+            id: radioID,
+            name: "Test Radio",
+            rssi: -42
+        )))
+        await settle()
+    }
+
+    private func authorize(_ radioID: UUID, in harness: Harness) async throws {
+        let connect = Task { try await harness.controller.connect(to: radioID) }
+        await waitUntil { harness.transport.writes.count >= 1 }
+        harness.transport.emit(.notification(Data([0x61, 0x01])))
+        try await connect.value
+        XCTAssertEqual(harness.controller.connectionState, .authorizationCodeRequired)
+
+        let submit = Task { try await harness.controller.submitAuthorizationCode("1234") }
+        await waitUntil { harness.transport.writes.count >= 2 }
+        harness.transport.emit(.notification(Data([0x61, 0x01])))
+        try await submit.value
+        await waitUntil { harness.transport.writes.count >= 3 }
+    }
+
+    private func settle() async {
+        for _ in 0..<4 { await Task.yield() }
+    }
+
+    private func waitUntil(
+        file: StaticString = #filePath,
+        line: UInt = #line,
+        _ condition: @escaping @MainActor () -> Bool
+    ) async {
+        for _ in 0..<100 {
+            if condition() { return }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        XCTFail("Condition was not met before timeout", file: file, line: line)
+    }
+
+    private func XCTAssertThrowsErrorAsync(
+        _ expression: @autoclosure () async throws -> Void,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async {
+        do {
+            try await expression()
+            XCTFail("Expected an error", file: file, line: line)
+        } catch {}
+    }
+
+    private struct Harness {
+        let controller: RadioBluetoothController
+        let transport: MockBluetoothTransport
+    }
+}
+
+@MainActor
+private final class MockBluetoothTransport: BluetoothTransport {
+    let events: AsyncStream<BluetoothTransportEvent>
+    private let continuation: AsyncStream<BluetoothTransportEvent>.Continuation
+
+    var connectError: (any Error)?
+    var suspendConnect = false
+    private(set) var startScanCount = 0
+    private(set) var stopScanCount = 0
+    private(set) var disconnectCount = 0
+    private(set) var writes: [Data] = []
+    private var connectContinuation: CheckedContinuation<Void, any Error>?
+
+    var hasPendingConnection: Bool { connectContinuation != nil }
+
+    init() {
+        var continuation: AsyncStream<BluetoothTransportEvent>.Continuation!
+        events = AsyncStream(bufferingPolicy: .bufferingNewest(32)) { continuation = $0 }
+        self.continuation = continuation
+    }
+
+    func emit(_ event: BluetoothTransportEvent) {
+        continuation.yield(event)
+    }
+
+    func startScanning(serviceUUIDs: [String]) async throws { startScanCount += 1 }
+    func stopScanning() async { stopScanCount += 1 }
+
+    func connect(
+        to deviceID: UUID,
+        serviceUUIDs: [String],
+        commandCharacteristicUUID: String,
+        stateCharacteristicUUID: String
+    ) async throws {
+        if let connectError { throw connectError }
+        if suspendConnect {
+            try await withCheckedThrowingContinuation { connectContinuation = $0 }
+        }
+    }
+
+    func disconnect() async {
+        disconnectCount += 1
+        connectContinuation?.resume(throwing: CancellationError())
+        connectContinuation = nil
+    }
+
+    func write(_ data: Data, withResponse: Bool) async throws {
+        writes.append(data)
+    }
+}
+
+private final class TestAuthorizationCodeStore: AuthorizationCodeStoring, @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [UUID: String] = [:]
+
+    func code(for peripheralID: UUID) throws -> String? {
+        lock.withLock { values[peripheralID] }
+    }
+
+    func save(_ code: String, for peripheralID: UUID) throws {
+        lock.withLock { values[peripheralID] = code }
+    }
+
+    func removeCode(for peripheralID: UUID) throws {
+        _ = lock.withLock { values.removeValue(forKey: peripheralID) }
+    }
+}

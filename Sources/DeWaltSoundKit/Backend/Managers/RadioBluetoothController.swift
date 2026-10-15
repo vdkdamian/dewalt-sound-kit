@@ -1,19 +1,9 @@
-//
-//  RadioBluetoothController.swift
-//  dewalt-sound-kit
-//
-//  Created by Damian Van de Kauter on 13/10/2026.
-//
-
-@preconcurrency import CoreBluetooth
 import Foundation
 import Observation
-import OSLog
 
 @MainActor
 @Observable
 public final class RadioBluetoothController {
-
     public static let europeanServiceUUID = "86439DEE-ABF5-4C9C-B9B0-777B6EA404DF"
     public static let toughSystemServiceUUID = "86439DEC-ABF5-4C9C-B9B0-777B6EA404DF"
     public static let commandCharacteristicUUID = "8643DE46-ABF5-4C9C-B9B0-777B6EA404DF"
@@ -25,156 +15,117 @@ public final class RadioBluetoothController {
     public private(set) var connectedRadio: DiscoveredRadio?
     public private(set) var lastKnownRadio: DiscoveredRadio?
     public private(set) var radioState = RadioState()
-    /// False means retained values are a last-known snapshot rather than confirmed live state.
     public private(set) var radioStateIsLive = false
-    /// The most recent problem that was not thrown from a method call, such as a dropped link
-    /// or a malformed packet.
     public private(set) var lastError: String?
 
-    private let logger = Logger(subsystem: "com.novem.DeWaltSound", category: "Bluetooth")
-    private let codeStore = AuthorizationCodeStore()
-    private let knownRadioStore = KnownRadioStore()
-    private let supportedServiceUUIDs = [
-        CBUUID(string: RadioBluetoothController.europeanServiceUUID),
-        CBUUID(string: RadioBluetoothController.toughSystemServiceUUID),
+    private let logger = RadioLogger()
+    @ObservationIgnored private let transport: any BluetoothTransport
+    @ObservationIgnored private let codeStore: any AuthorizationCodeStoring
+    @ObservationIgnored private let knownRadioStore: KnownRadioStore
+    @ObservationIgnored private let reconnectPolicy: ReconnectPolicy
+    @ObservationIgnored private let supportedServiceUUIDs = [
+        RadioBluetoothController.europeanServiceUUID,
+        RadioBluetoothController.toughSystemServiceUUID,
     ]
-    private let commandUUID = CBUUID(string: RadioBluetoothController.commandCharacteristicUUID)
-    private let stateUUID = CBUUID(string: RadioBluetoothController.stateCharacteristicUUID)
 
-    private let delegateProxy: DelegateProxy
-    private let centralManager: CBCentralManager
-
-    @ObservationIgnored private var peripherals: [UUID: CBPeripheral] = [:]
-    @ObservationIgnored private var activePeripheral: CBPeripheral?
-    @ObservationIgnored private var commandCharacteristic: CBCharacteristic?
+    @ObservationIgnored private var eventTask: Task<Void, Never>?
+    @ObservationIgnored private var scanTask: Task<Void, Never>?
+    @ObservationIgnored private var scanTimeoutTask: Task<Void, Never>?
+    @ObservationIgnored private var reconnectTask: Task<Void, Never>?
+    @ObservationIgnored private var activeRadioID: UUID?
+    @ObservationIgnored private var linkIsReady = false
     @ObservationIgnored private var packetReassembler = PacketReassembler()
-    @ObservationIgnored private var preserveFailureOnDisconnect = false
     @ObservationIgnored private var authorizationHandshake = AuthorizationHandshake()
     @ObservationIgnored private var authorizationTimeoutTask: Task<Void, Never>?
     @ObservationIgnored private var authorizationAttempt = 0
-    @ObservationIgnored private var isAutomaticScan = false
-    @ObservationIgnored private var automaticReconnectTarget: UUID?
-    @ObservationIgnored private var automaticScanTimeoutTask: Task<Void, Never>?
-    @ObservationIgnored private var radioStateRadioID: UUID?
-
-    /// Bumped whenever the connection is torn down, so a suspended flow can tell it has been superseded.
-    @ObservationIgnored private var connectionGeneration = 0
-    /// The connect/discovery step awaiting its delegate callback. These steps are strictly sequential.
-    @ObservationIgnored private var pendingCallback: PendingCallback?
     @ObservationIgnored private var pendingReply: CheckedContinuation<ConnectivityReply, any Error>?
-    @ObservationIgnored private var disconnectWaiters: [CheckedContinuation<Void, Never>] = []
     @ObservationIgnored private var writeQueue: [QueuedWrite] = []
     @ObservationIgnored private var currentWrite: QueuedWrite?
+    @ObservationIgnored private var currentWriteTask: Task<Void, Never>?
+    @ObservationIgnored private var connectionGeneration = 0
+    @ObservationIgnored private var radioStateRadioID: UUID?
+    @ObservationIgnored private var reconnectTarget: UUID?
+    @ObservationIgnored private var reconnectAttempt = 0
+    @ObservationIgnored private var reconnectSuppressed = false
+    @ObservationIgnored private var intentionalDisconnect = false
 
-    public init() {
-        let delegateProxy = DelegateProxy()
-        self.delegateProxy = delegateProxy
-        centralManager = CBCentralManager(delegate: delegateProxy, queue: .main)
-        delegateProxy.controller = self
+    public convenience init() {
+        #if canImport(CoreBluetooth)
+        self.init(transport: CoreBluetoothTransport())
+        #elseif os(Linux)
+        self.init(transport: BlueZBluetoothTransport())
+        #else
+        self.init(transport: UnsupportedBluetoothTransport())
+        #endif
     }
 
-    public var hasConfiguredRadio: Bool {
-        knownRadioStore.radioID() != nil
+    init(
+        transport: any BluetoothTransport,
+        codeStore: any AuthorizationCodeStoring = AuthorizationCodeStore(),
+        knownRadioStore: KnownRadioStore = KnownRadioStore(),
+        reconnectPolicy: ReconnectPolicy = .production
+    ) {
+        self.transport = transport
+        self.codeStore = codeStore
+        self.knownRadioStore = knownRadioStore
+        self.reconnectPolicy = reconnectPolicy
+        observeTransportEvents()
     }
+
+    deinit {
+        eventTask?.cancel()
+        scanTask?.cancel()
+        scanTimeoutTask?.cancel()
+        reconnectTask?.cancel()
+        authorizationTimeoutTask?.cancel()
+        currentWriteTask?.cancel()
+    }
+
+    public var hasConfiguredRadio: Bool { knownRadioStore.radioID() != nil }
 
     public func startScanning() throws {
-        guard centralManager.state == .poweredOn else {
+        guard bluetoothAvailability == .poweredOn else {
             throw RadioBluetoothError.bluetoothUnavailable(bluetoothAvailability)
         }
-        guard activePeripheral == nil else { return }
-
-        cancelAutomaticScan()
-        startScan()
+        guard activeRadioID == nil, !isConnectionInProgress else { return }
+        cancelAutomaticReconnect()
+        startScan(automatic: false)
     }
 
     public func stopScanning() {
-        cancelAutomaticScan()
-        centralManager.stopScan()
-        if connectionState == .scanning {
-            connectionState = .disconnected
-        }
-        logger.info("Stopped BLE scan")
+        cancelAutomaticReconnect()
+        stopScan()
     }
 
-    public func clearLastError() {
-        lastError = nil
-    }
+    public func clearLastError() { lastError = nil }
 
-    /// Connects and runs the authorization handshake. Returns once the radio is authorized or
-    /// needs a code from the user; `connectionState` tells which.
-    ///
-    /// Like every command below, this throws `CancellationError` when the connection is
-    /// deliberately torn down or replaced while the call is still in progress.
     public func connect(to radioID: UUID) async throws {
-        guard let peripheral = peripherals[radioID] else {
-            throw RadioBluetoothError.radioUnavailable
-        }
-
-        cancelAutomaticScan()
-        centralManager.stopScan()
-        resetConnectionData(keepingDiscovery: true)
-        if radioStateRadioID != radioID {
-            radioState = RadioState()
-        }
-        let session = connectionGeneration
-        activePeripheral = peripheral
-        connectedRadio = discoveredRadios.first(where: { $0.id == radioID })
-        lastKnownRadio = connectedRadio
-        peripheral.delegate = delegateProxy
-        connectionState = .connecting
-        lastError = nil
-        logger.info("Connecting to peripheral \(radioID.uuidString, privacy: .public)")
-
-        do {
-            try await establishLink(to: peripheral, session: session)
-        } catch {
-            failConnection(error, session: session)
-            throw error
-        }
-
-        do {
-            if let savedCode = try codeStore.code(for: peripheral.identifier) {
-                let packet = try RadioCommandEncoder.registerUserCode(savedCode)
-                logger.info("Found saved authorization code for peripheral \(peripheral.identifier.uuidString, privacy: .public)")
-                try await authorize(
-                    with: savedCode,
-                    packet: packet,
-                    request: .savedCode,
-                    on: peripheral,
-                    session: session
-                )
-            } else {
-                logger.info("No saved authorization code for peripheral \(peripheral.identifier.uuidString, privacy: .public)")
-                try await requestNewCode(session: session)
-            }
-        } catch {
-            markFailed(error, session: session)
-            throw error
-        }
+        reconnectSuppressed = false
+        cancelAutomaticReconnect()
+        try await connect(to: radioID, automatically: false)
     }
 
-    /// Returns once the link has been torn down.
     public func disconnect() async {
-        cancelAutomaticScan()
-        centralManager.stopScan()
-        guard let peripheral = activePeripheral else {
+        reconnectSuppressed = true
+        intentionalDisconnect = true
+        cancelAutomaticReconnect()
+        stopScan()
+        guard activeRadioID != nil else {
             connectionState = .disconnected
+            intentionalDisconnect = false
             return
         }
+
         connectionState = .disconnecting
-        logger.info("Disconnecting from peripheral \(peripheral.identifier.uuidString, privacy: .public)")
-        await withCheckedContinuation { continuation in
-            disconnectWaiters.append(continuation)
-            centralManager.cancelPeripheralConnection(peripheral)
-        }
+        resetConnectionData(keepingDiscovery: true)
+        await transport.disconnect()
+        connectionState = .disconnected
+        intentionalDisconnect = false
+        logger.info("Disconnected from the radio")
     }
 
-    /// Starts the documented new-connection flow. An existing saved code is kept until the
-    /// radio accepts a replacement, so a failed attempt does not destroy working credentials.
     public func pairWithNewCode() async throws {
-        guard activePeripheral != nil, commandCharacteristic != nil else {
-            throw RadioBluetoothError.radioNotReady
-        }
+        guard activeRadioID != nil, linkIsReady else { throw RadioBluetoothError.radioNotReady }
         let session = connectionGeneration
         do {
             try await requestNewCode(session: session)
@@ -184,10 +135,8 @@ public final class RadioBluetoothController {
         }
     }
 
-    /// Retries application authorization on an established GATT link. A saved code is sent
-    /// directly, as documented by the recovered protocol; without one, the new-code flow starts.
     public func retryAuthorization() async throws {
-        guard let peripheral = activePeripheral, commandCharacteristic != nil else {
+        guard let radioID = activeRadioID, linkIsReady else {
             throw RadioBluetoothError.radioNotReady
         }
         guard case .failed = connectionState else {
@@ -196,14 +145,12 @@ public final class RadioBluetoothController {
 
         let session = connectionGeneration
         do {
-            if let savedCode = try codeStore.code(for: peripheral.identifier) {
-                let packet = try RadioCommandEncoder.registerUserCode(savedCode)
-                logger.info("Retrying authorization with saved code for peripheral \(peripheral.identifier.uuidString, privacy: .public)")
+            if let savedCode = try codeStore.code(for: radioID) {
                 try await authorize(
                     with: savedCode,
-                    packet: packet,
+                    packet: try RadioCommandEncoder.registerUserCode(savedCode),
                     request: .savedCode,
-                    on: peripheral,
+                    radioID: radioID,
                     session: session
                 )
             } else {
@@ -215,22 +162,18 @@ public final class RadioBluetoothController {
         }
     }
 
-    /// Returns once the radio has accepted the code. A malformed code is rejected before
-    /// anything is sent and leaves the radio waiting for another attempt.
     public func submitAuthorizationCode(_ code: String) async throws {
-        guard connectionState == .authorizationCodeRequired, let peripheral = activePeripheral else {
+        guard connectionState == .authorizationCodeRequired, let radioID = activeRadioID else {
             throw RadioBluetoothError.authorizationCodeNotRequested
         }
         let packet = try RadioCommandEncoder.registerUserCode(code)
-
         let session = connectionGeneration
         do {
-            logger.info("Submitting application authorization packet (code redacted)")
             try await authorize(
                 with: code,
                 packet: packet,
                 request: .enteredCode,
-                on: peripheral,
+                radioID: radioID,
                 session: session
             )
         } catch {
@@ -240,37 +183,28 @@ public final class RadioBluetoothController {
     }
 
     public func requestCurrentState() async throws {
-        guard connectionState == .authorized else {
-            throw RadioBluetoothError.notAuthorized
-        }
+        try requireAuthorization()
         try await send(RadioCommandEncoder.statusRequest())
     }
 
     public func setVolume(_ volume: Int) async throws {
-        guard connectionState == .authorized else {
-            throw RadioBluetoothError.notAuthorized
-        }
+        try requireAuthorization()
         guard let confirmed = radioState.audioParameters else {
             throw RadioBluetoothError.audioParametersUnavailable
         }
         guard (0...31).contains(volume) else {
             throw RadioProtocolError.valueOutOfRange("volume")
         }
-
-        let packet = try RadioCommandEncoder.audioParameters(
-            volume: UInt8(volume),
-            treble: confirmed.treble,
-            middle: confirmed.middle,
-            bass: confirmed.bass
-        )
-        try await send(packet)
+        try await send(RadioCommandEncoder.audioParameters(
+            volume: UInt8(volume), treble: confirmed.treble,
+            middle: confirmed.middle, bass: confirmed.bass
+        ))
     }
 
     public func setSource(_ source: RadioSource) async throws {
         try requireAuthorization()
         try await send(RadioCommandEncoder.selectSource(
-            source,
-            language: radioState.status?.language ?? 1
+            source, language: radioState.status?.language ?? 1
         ))
     }
 
@@ -283,10 +217,8 @@ public final class RadioBluetoothController {
             throw RadioProtocolError.valueOutOfRange("equalizer")
         }
         try await send(RadioCommandEncoder.audioParameters(
-            volume: confirmed.volume,
-            treble: UInt8(treble),
-            middle: UInt8(middle),
-            bass: UInt8(bass)
+            volume: confirmed.volume, treble: UInt8(treble),
+            middle: UInt8(middle), bass: UInt8(bass)
         ))
     }
 
@@ -324,14 +256,10 @@ public final class RadioBluetoothController {
         try requireAuthorization()
         switch favorite {
         case let .fm(station):
-            if radioState.status?.source != .fm {
-                try await setSource(.fm)
-            }
+            if radioState.status?.source != .fm { try await setSource(.fm) }
             try await send(RadioCommandEncoder.selectFMPreset(station.preset))
         case let .dab(station):
-            if radioState.status?.source != .dab {
-                try await setSource(.dab)
-            }
+            if radioState.status?.source != .dab { try await setSource(.dab) }
             try await send(RadioCommandEncoder.selectDABPreset(station.preset))
         }
     }
@@ -342,18 +270,14 @@ public final class RadioBluetoothController {
             throw RadioBluetoothError.radioNotReady
         }
         if radioState.fmPresets.contains(where: {
-            (($0.preset == station.preset) && station.preset > 0) ||
-            $0.frequencyHundredthsMHz == station.frequencyHundredthsMHz
-        }) {
-            return
-        }
+            (($0.preset == station.preset) && station.preset > 0)
+                || $0.frequencyHundredthsMHz == station.frequencyHundredthsMHz
+        }) { return }
         guard let slot = firstAvailablePreset(in: radioState.fmPresets.map(\.preset)) else {
             throw RadioProtocolError.valueOutOfRange("FM presets are full")
         }
         try await send(RadioCommandEncoder.storeFMPreset(
-            slot,
-            frequencyHundredthsMHz: station.frequencyHundredthsMHz,
-            name: station.name
+            slot, frequencyHundredthsMHz: station.frequencyHundredthsMHz, name: station.name
         ))
     }
 
@@ -363,7 +287,8 @@ public final class RadioBluetoothController {
             throw RadioBluetoothError.radioNotReady
         }
         if let existing = radioState.dabPresets.first(where: {
-            (($0.preset == station.preset) && station.preset > 0) || $0.stationIndex == station.stationIndex
+            (($0.preset == station.preset) && station.preset > 0)
+                || $0.stationIndex == station.stationIndex
         }) {
             try await send(RadioCommandEncoder.clearDABPreset(existing.preset))
             return
@@ -379,129 +304,104 @@ public final class RadioBluetoothController {
         try await send(RadioCommandEncoder.clearDABPreset(station.preset))
     }
 
-    private func requireAuthorization() throws {
-        guard connectionState == .authorized else {
-            throw RadioBluetoothError.notAuthorized
+    private var isConnectionInProgress: Bool {
+        switch connectionState {
+        case .connecting, .discoveringServices, .discoveringCharacteristics, .enablingIndications,
+             .awaitingPairingAcknowledgement, .authorizing, .disconnecting:
+            true
+        default:
+            false
         }
     }
 
-    /// The recovered application exposes twelve radio-side preset positions.
-    private func firstAvailablePreset(in used: [UInt8]) -> UInt8? {
-        (UInt8(1)...UInt8(12)).first { !used.contains($0) }
-    }
+    private func connect(to radioID: UUID, automatically: Bool) async throws {
+        guard discoveredRadios.contains(where: { $0.id == radioID }) else {
+            throw RadioBluetoothError.radioUnavailable
+        }
+        guard activeRadioID == nil, !isConnectionInProgress else {
+            throw RadioBluetoothError.connectionFailed("A connection attempt is already in progress.")
+        }
 
-    // MARK: - Connection flow
+        scanTimeoutTask?.cancel()
+        scanTimeoutTask = nil
+        await transport.stopScanning()
+        resetConnectionData(keepingDiscovery: true)
+        if radioStateRadioID != radioID { radioState = RadioState() }
+        let session = connectionGeneration
+        activeRadioID = radioID
+        connectedRadio = discoveredRadios.first(where: { $0.id == radioID })
+        lastKnownRadio = connectedRadio
+        connectionState = .connecting
+        lastError = nil
+        logger.info("Connecting to radio \(radioID.uuidString)")
 
-    private func establishLink(to peripheral: CBPeripheral, session: Int) async throws {
-        try await awaitCallback("Connection failed", session: session) {
-            centralManager.connect(peripheral)
+        do {
+            try await transport.connect(
+                to: radioID,
+                serviceUUIDs: supportedServiceUUIDs,
+                commandCharacteristicUUID: Self.commandCharacteristicUUID,
+                stateCharacteristicUUID: Self.stateCharacteristicUUID
+            )
+            try ensureCurrent(session)
+            linkIsReady = true
+        } catch {
+            let message = error.localizedDescription
+            await transport.disconnect()
+            guard session == connectionGeneration else { throw CancellationError() }
+            resetConnectionData(keepingDiscovery: true, reason: error)
+            connectionState = .failed(message)
+            if automatically {
+                reportError("Automatic reconnection failed: \(message)", transitionToFailure: false)
+                startAutomaticReconnect()
+            }
+            throw RadioBluetoothError.connectionFailed(message)
         }
-        logger.info("Connected to \(peripheral.identifier.uuidString, privacy: .public)")
 
-        connectionState = .discoveringServices
-        try await awaitCallback("Service discovery failed", session: session) {
-            peripheral.discoverServices(supportedServiceUUIDs)
+        do {
+            if let savedCode = try codeStore.code(for: radioID) {
+                try await authorize(
+                    with: savedCode,
+                    packet: try RadioCommandEncoder.registerUserCode(savedCode),
+                    request: .savedCode,
+                    radioID: radioID,
+                    session: session
+                )
+            } else {
+                try await requestNewCode(session: session)
+            }
+        } catch {
+            markFailed(error, session: session)
+            throw error
         }
-        guard let service = peripheral.services?.first(where: { supportedServiceUUIDs.contains($0.uuid) }) else {
-            throw RadioBluetoothError.connectionFailed("No supported DEWALT service was found.")
-        }
-        logger.info("Discovered supported service \(service.uuid.uuidString, privacy: .public)")
-
-        connectionState = .discoveringCharacteristics
-        try await awaitCallback("Characteristic discovery failed", session: session) {
-            peripheral.discoverCharacteristics([commandUUID, stateUUID], for: service)
-        }
-        let characteristics = service.characteristics ?? []
-        guard let command = characteristics.first(where: { $0.uuid == commandUUID }),
-              command.properties.contains(.write)
-        else {
-            throw RadioBluetoothError.connectionFailed("The documented write-with-response characteristic is unavailable.")
-        }
-        guard let state = characteristics.first(where: { $0.uuid == stateUUID }),
-              state.properties.contains(.indicate)
-        else {
-            throw RadioBluetoothError.connectionFailed("The documented indication characteristic is unavailable.")
-        }
-        commandCharacteristic = command
-        logger.info("Discovered command and state characteristics")
-
-        connectionState = .enablingIndications
-        try await awaitCallback("Could not enable radio indications", session: session) {
-            peripheral.setNotifyValue(true, for: state)
-        }
-        guard state.isNotifying else {
-            throw RadioBluetoothError.connectionFailed("The radio did not enable state indications.")
-        }
-        logger.info("State indications enabled")
     }
 
     private func requestNewCode(session: Int) async throws {
         connectionState = .awaitingPairingAcknowledgement
-        logger.info("Authorization initiated with NEW_CONNECTION_REQUEST")
         _ = try await awaitAcknowledgement(
-            of: RadioCommandEncoder.newConnectionRequest(),
-            request: .newConnection,
-            session: session
+            of: RadioCommandEncoder.newConnectionRequest(), request: .newConnection, session: session
         )
         connectionState = .authorizationCodeRequired
-        logger.info("Radio acknowledged new-connection request")
     }
 
     private func authorize(
         with code: String,
         packet: Data,
         request: AuthorizationHandshake.Request,
-        on peripheral: CBPeripheral,
+        radioID: UUID,
         session: Int
     ) async throws {
         connectionState = .authorizing
-        let source = request == .savedCode ? "saved PIN" : "entered PIN"
-        logger.info("Authorization initiated using \(source, privacy: .public)")
         _ = try await awaitAcknowledgement(
-            of: packet,
-            request: request,
-            containsCredential: true,
-            session: session
+            of: packet, request: request, containsCredential: true, session: session
         )
-        try codeStore.save(code, for: peripheral.identifier)
-        knownRadioStore.save(peripheral.identifier)
-        radioStateRadioID = peripheral.identifier
-        logger.info("Authorization code persisted for peripheral \(peripheral.identifier.uuidString, privacy: .public)")
-        logger.info("Remembered peripheral for automatic reconnection")
+        try codeStore.save(code, for: radioID)
+        knownRadioStore.save(radioID)
+        radioStateRadioID = radioID
         connectionState = .authorized
-        logger.info("Application authorization completed")
+        reconnectAttempt = 0
         try await write(RadioCommandEncoder.statusRequest())
     }
 
-    /// Starts a CoreBluetooth operation and suspends until its delegate callback arrives.
-    private func awaitCallback(
-        _ failurePrefix: String,
-        session: Int,
-        _ start: () -> Void
-    ) async throws {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-            pendingCallback?.continuation.resume(throwing: CancellationError())
-            pendingCallback = PendingCallback(failurePrefix: failurePrefix, continuation: continuation)
-            start()
-        }
-        try ensureCurrent(session)
-    }
-
-    private func resumeCallback(with error: (any Error)?) {
-        guard let pending = pendingCallback else { return }
-        pendingCallback = nil
-        if let error {
-            pending.continuation.resume(throwing: RadioBluetoothError.connectionFailed(
-                "\(pending.failurePrefix): \(error.localizedDescription)"
-            ))
-        } else {
-            pending.continuation.resume()
-        }
-    }
-
-    // MARK: - Commands
-
-    /// Writes a packet and suspends until the radio answers with an acknowledging connectivity status.
     private func awaitAcknowledgement(
         of packet: Data,
         request: AuthorizationHandshake.Request,
@@ -511,56 +411,62 @@ public final class RadioBluetoothController {
         try authorizationHandshake.begin(request)
         authorizationAttempt += 1
         let attempt = authorizationAttempt
-        let timeout = Duration.seconds(10)
-
-        // The waiter is installed before the write so that a fast indication cannot be missed.
         do {
-            let reply = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<ConnectivityReply, any Error>) in
-                pendingReply = continuation
-                authorizationTimeoutTask = Task { [weak self] in
-                    do {
-                        try await Task.sleep(for: timeout)
-                    } catch {
-                        return
+            let reply = try await withTaskCancellationHandler {
+                try await withCheckedThrowingContinuation {
+                    (continuation: CheckedContinuation<ConnectivityReply, any Error>) in
+                    pendingReply?.resume(throwing: CancellationError())
+                    pendingReply = continuation
+                    authorizationTimeoutTask = Task { [weak self] in
+                        do { try await Task.sleep(for: .seconds(10)) } catch { return }
+                        self?.authorizationTimedOut(attempt: attempt)
                     }
-                    self?.authorizationTimedOut(attempt: attempt)
+                    enqueue(QueuedWrite(data: packet, containsCredential: containsCredential)) {
+                        [weak self] result in
+                        if case let .failure(error) = result {
+                            self?.resumeReply(with: .failure(error))
+                        }
+                    }
                 }
-                enqueue(QueuedWrite(data: packet, containsCredential: containsCredential) { [weak self] result in
-                    if case let .failure(error) = result {
-                        self?.resumeReply(with: .failure(error))
-                    }
-                })
+            } onCancel: {
+                Task { @MainActor [weak self] in
+                    self?.resumeReply(with: .failure(CancellationError()))
+                }
             }
             try ensureCurrent(session)
             return try authorizationHandshake.receive(reply.status, rawValue: reply.rawValue)
         } catch {
-            if session == connectionGeneration {
-                authorizationHandshake.fail()
-            }
+            if session == connectionGeneration { authorizationHandshake.fail() }
             throw error
         }
-    }
-
-    private func resumeReply(with result: Result<ConnectivityReply, any Error>) {
-        let reply = pendingReply
-        pendingReply = nil
-        authorizationTimeoutTask?.cancel()
-        authorizationTimeoutTask = nil
-        reply?.resume(with: result)
     }
 
     private func authorizationTimedOut(attempt: Int) {
         guard attempt == authorizationAttempt, pendingReply != nil else { return }
         let error = authorizationHandshake.timeout()
-        logger.error("Authorization timed out waiting for CONNECTIVITY_ACK")
         resumeReply(with: .failure(error))
         finishWrites(failingWith: error)
     }
 
-    /// Writes a packet and suspends until the GATT write has completed.
+    private func resumeReply(with result: Result<ConnectivityReply, any Error>) {
+        let continuation = pendingReply
+        pendingReply = nil
+        authorizationTimeoutTask?.cancel()
+        authorizationTimeoutTask = nil
+        continuation?.resume(with: result)
+    }
+
     private func write(_ packet: Data) async throws {
-        try await withCheckedThrowingContinuation { continuation in
-            enqueue(QueuedWrite(data: packet, containsCredential: false) { continuation.resume(with: $0) })
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                enqueue(QueuedWrite(data: packet, containsCredential: false)) {
+                    continuation.resume(with: $0)
+                }
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in
+                self?.finishWrites(failingWith: CancellationError())
+            }
         }
     }
 
@@ -568,104 +474,296 @@ public final class RadioBluetoothController {
         let session = connectionGeneration
         do {
             try await write(packet)
+            try ensureCurrent(session)
         } catch {
             markFailed(error, session: session)
             throw error
         }
     }
 
-    private func enqueue(_ write: QueuedWrite) {
+    private func enqueue(_ write: QueuedWrite, completion: @escaping WriteCompletion) {
+        var write = write
+        write.completion = completion
         writeQueue.append(write)
         writeNextIfPossible()
     }
 
     private func writeNextIfPossible() {
-        guard currentWrite == nil,
-              !writeQueue.isEmpty,
-              let peripheral = activePeripheral,
-              let characteristic = commandCharacteristic
-        else { return }
-
+        guard currentWrite == nil, !writeQueue.isEmpty, linkIsReady else { return }
         let next = writeQueue.removeFirst()
-        let maximumLength = peripheral.maximumWriteValueLength(for: .withResponse)
-        guard next.data.count <= maximumLength else {
-            currentWrite = next
-            finishWrites(failingWith: RadioBluetoothError.commandTooLarge(limit: maximumLength))
-            return
-        }
-
         currentWrite = next
-        if next.containsCredential {
-            logger.debug("TX credential packet: command 0x63, \(next.data.count, privacy: .public) bytes (payload redacted)")
-        } else {
-            logger.debug("TX \(next.data.hexadecimalString, privacy: .public)")
+        logger.debug(next.containsCredential
+            ? "TX credential packet: command 0x63, \(next.data.count) bytes (payload redacted)"
+            : "TX \(next.data.hexadecimalString)")
+        currentWriteTask = Task { [weak self, transport] in
+            let result: Result<Void, any Error>
+            do {
+                try await transport.write(next.data, withResponse: true)
+                result = .success(())
+            } catch {
+                result = .failure(error)
+            }
+            self?.completeWrite(id: next.id, result: result)
         }
-        peripheral.writeValue(next.data, for: characteristic, type: .withResponse)
     }
 
-    /// Fails the in-flight write and everything queued behind it.
+    private func completeWrite(id: UUID, result: Result<Void, any Error>) {
+        guard let currentWrite, currentWrite.id == id else { return }
+        self.currentWrite = nil
+        currentWriteTask = nil
+        if case .success = result {
+            currentWrite.completion?(.success(()))
+            writeNextIfPossible()
+        } else if case let .failure(error) = result {
+            let failure = RadioBluetoothError.writeFailed(error.localizedDescription)
+            currentWrite.completion?(.failure(failure))
+            finishWrites(failingWith: failure)
+        }
+    }
+
     private func finishWrites(failingWith error: any Error) {
         let writes = [currentWrite].compactMap { $0 } + writeQueue
         currentWrite = nil
-        writeQueue.removeAll()
-        for write in writes {
-            write.completion(.failure(error))
+        writeQueue.removeAll(keepingCapacity: true)
+        currentWriteTask?.cancel()
+        currentWriteTask = nil
+        for write in writes { write.completion?(.failure(error)) }
+    }
+
+    private func observeTransportEvents() {
+        let events = transport.events
+        eventTask = Task { [weak self] in
+            for await event in events {
+                guard !Task.isCancelled else { break }
+                self?.handle(event)
+            }
         }
     }
 
-    // MARK: - Responses
+    private func handle(_ event: BluetoothTransportEvent) {
+        switch event {
+        case let .availability(value): handleAvailability(value)
+        case let .discovered(value): handleDiscovery(value)
+        case let .connectionPhase(value):
+            if activeRadioID != nil { connectionState = value }
+        case let .disconnected(deviceID, reason):
+            handleDisconnection(deviceID: deviceID, reason: reason)
+        case let .notification(value): handleNotification(value)
+        case let .failure(message): reportError(message, transitionToFailure: false)
+        }
+    }
+
+    private func handleAvailability(_ availability: BluetoothAvailability) {
+        bluetoothAvailability = availability
+        logger.info("Bluetooth state changed: \(availability.description)")
+        if availability == .poweredOn {
+            startAutomaticReconnect()
+            return
+        }
+        stopScan()
+        if activeRadioID != nil {
+            resetConnectionData(
+                keepingDiscovery: true,
+                reason: RadioBluetoothError.bluetoothUnavailable(availability)
+            )
+            Task { [transport] in await transport.disconnect() }
+        }
+        connectionState = .disconnected
+    }
+
+    private func handleDiscovery(_ device: BluetoothTransportDevice) {
+        let radio = DiscoveredRadio(id: device.id, name: device.name, rssi: device.rssi)
+        if let index = discoveredRadios.firstIndex(where: { $0.id == device.id }) {
+            discoveredRadios[index] = radio
+        } else {
+            discoveredRadios.append(radio)
+        }
+        discoveredRadios.sort {
+            $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        }
+
+        guard reconnectTask != nil, reconnectTarget == device.id, activeRadioID == nil else { return }
+        reconnectTask?.cancel()
+        reconnectTask = nil
+        scanTimeoutTask?.cancel()
+        scanTimeoutTask = nil
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                try await self.connect(to: device.id, automatically: true)
+            } catch is CancellationError {
+                return
+            } catch {
+                self.startAutomaticReconnect()
+            }
+        }
+    }
+
+    private func handleDisconnection(deviceID: UUID, reason: String?) {
+        guard activeRadioID == deviceID else { return }
+        let requested = intentionalDisconnect || connectionState == .disconnecting
+        let failure = reason.map(RadioBluetoothError.disconnected)
+        resetConnectionData(keepingDiscovery: true, reason: failure ?? CancellationError())
+        connectionState = .disconnected
+        if let failure {
+            lastError = failure.localizedDescription
+            logger.error(failure.localizedDescription)
+        }
+        if !requested { startAutomaticReconnect() }
+    }
+
+    private func handleNotification(_ fragment: Data) {
+        logger.debug("RX \(fragment.hexadecimalString)")
+        do {
+            guard let packet = try packetReassembler.consume(fragment) else { return }
+            handle(try RadioResponseDecoder.decode(packet))
+        } catch {
+            reportError("Ignored malformed radio packet: \(error.localizedDescription)", transitionToFailure: false)
+        }
+    }
 
     private func handle(_ response: RadioResponse) {
-        if connectionState == .authorized {
-            radioStateIsLive = true
-        }
+        if connectionState == .authorized { radioStateIsLive = true }
         switch response {
-        case let .audioParameters(parameters):
-            radioState.audioParameters = parameters
-
-        case let .fmNowPlaying(station):
-            radioState.currentFMStation = station
-
-        case let .fmPreset(station):
-            updateFMPreset(station)
-
-        case let .dabNowPlaying(station):
-            radioState.currentDABStation = station
-
-        case let .dabPreset(station):
-            updateDABPreset(station)
-
-        case let .dabStation(station):
-            updateDABStation(station)
-
-        case let .equalizerPreset(preset, _):
-            radioState.equalizerPreset = preset
-
-        case let .status(status):
-            radioState.status = status
-
-        case let .information(payload):
-            // RadioState exposes only the two byte-pair identifiers confirmed in the Android client.
-            radioState.rawInformation = payload
-
-        case .albumArt:
-            // The payload meaning is unverified. Keep it out of user-facing radio state.
-            break
-
-        case let .power(isOn):
-            radioState.isPoweredOn = isOn
-
+        case let .audioParameters(value): radioState.audioParameters = value
+        case let .fmNowPlaying(value): radioState.currentFMStation = value
+        case let .fmPreset(value): updateFMPreset(value)
+        case let .dabNowPlaying(value): radioState.currentDABStation = value
+        case let .dabPreset(value): updateDABPreset(value)
+        case let .dabStation(value): updateDABStation(value)
+        case let .equalizerPreset(value, _): radioState.equalizerPreset = value
+        case let .status(value): radioState.status = value
+        case let .information(value): radioState.rawInformation = value
+        case .albumArt: break
+        case let .power(value): radioState.isPoweredOn = value
         case let .connectivity(status, rawValue):
-            guard pendingReply != nil else {
-                logger.info("Received unsolicited connectivity status \(rawValue, privacy: .public)")
-                return
-            }
-            logger.info("Authorization response received: CONNECTIVITY_ACK status \(rawValue, privacy: .public)")
+            guard pendingReply != nil else { return }
             resumeReply(with: .success((status, rawValue)))
-
-        case .unknown:
-            break
+        case .unknown: break
         }
+    }
+
+    private func startScan(automatic: Bool) {
+        scanTask?.cancel()
+        if !automatic { lastError = nil }
+        connectionState = .scanning
+        scanTask = Task { [weak self, transport, supportedServiceUUIDs] in
+            do {
+                try await transport.startScanning(serviceUUIDs: supportedServiceUUIDs)
+            } catch is CancellationError {
+                return
+            } catch {
+                guard let self else { return }
+                self.reportError("Could not start Bluetooth discovery: \(error.localizedDescription)")
+                if automatic { self.scheduleReconnectAfterFailure() }
+            }
+        }
+        guard !automatic else { return }
+        scanTimeoutTask?.cancel()
+        scanTimeoutTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(30)) } catch { return }
+            guard let self, self.connectionState == .scanning else { return }
+            self.stopScan()
+            self.reportError(
+                "No compatible DEWALT radio was found before discovery timed out.",
+                transitionToFailure: false
+            )
+        }
+    }
+
+    private func stopScan() {
+        scanTask?.cancel()
+        scanTask = nil
+        scanTimeoutTask?.cancel()
+        scanTimeoutTask = nil
+        Task { [transport] in await transport.stopScanning() }
+        if connectionState == .scanning { connectionState = .disconnected }
+    }
+
+    private func startAutomaticReconnect() {
+        guard !reconnectSuppressed,
+              reconnectTask == nil,
+              bluetoothAvailability == .poweredOn,
+              activeRadioID == nil,
+              let target = knownRadioStore.radioID()
+        else { return }
+
+        reconnectTarget = target
+        let delay = reconnectPolicy.delay(forAttempt: reconnectAttempt)
+        reconnectTask = Task { [weak self] in
+            do { try await Task.sleep(for: delay) } catch { return }
+            guard let self,
+                  self.bluetoothAvailability == .poweredOn,
+                  self.activeRadioID == nil,
+                  !self.reconnectSuppressed
+            else { return }
+            self.reconnectAttempt += 1
+            self.startScan(automatic: true)
+            do { try await Task.sleep(for: self.reconnectPolicy.scanDuration) } catch { return }
+            guard self.activeRadioID == nil else { return }
+            await self.transport.stopScanning()
+            if self.connectionState == .scanning { self.connectionState = .disconnected }
+            self.reconnectTask = nil
+            self.startAutomaticReconnect()
+        }
+    }
+
+    private func scheduleReconnectAfterFailure() {
+        reconnectTask?.cancel()
+        reconnectTask = nil
+        if connectionState == .scanning { connectionState = .disconnected }
+        startAutomaticReconnect()
+    }
+
+    private func cancelAutomaticReconnect() {
+        reconnectTask?.cancel()
+        reconnectTask = nil
+        reconnectTarget = nil
+        reconnectAttempt = 0
+    }
+
+    private func resetConnectionData(
+        keepingDiscovery: Bool,
+        reason: any Error = CancellationError()
+    ) {
+        connectionGeneration += 1
+        activeRadioID = nil
+        connectedRadio = nil
+        linkIsReady = false
+        packetReassembler.reset()
+        authorizationTimeoutTask?.cancel()
+        authorizationTimeoutTask = nil
+        authorizationHandshake.reset()
+        radioStateIsLive = false
+        if !keepingDiscovery { discoveredRadios = [] }
+        resumeReply(with: .failure(reason))
+        finishWrites(failingWith: reason)
+    }
+
+    private func ensureCurrent(_ session: Int) throws {
+        guard session == connectionGeneration else { throw CancellationError() }
+    }
+
+    @discardableResult
+    private func markFailed(_ error: any Error, session: Int) -> Bool {
+        guard session == connectionGeneration, !(error is CancellationError) else { return false }
+        connectionState = .failed(error.localizedDescription)
+        logger.error(error.localizedDescription)
+        return true
+    }
+
+    private func reportError(_ message: String, transitionToFailure: Bool = true) {
+        lastError = message
+        if transitionToFailure { connectionState = .failed(message) }
+        logger.error(message)
+    }
+
+    private func requireAuthorization() throws {
+        guard connectionState == .authorized else { throw RadioBluetoothError.notAuthorized }
+    }
+
+    private func firstAvailablePreset(in used: [UInt8]) -> UInt8? {
+        (UInt8(1)...UInt8(12)).first { !used.contains($0) }
     }
 
     private func updateFMPreset(_ station: FMStation) {
@@ -690,391 +788,59 @@ public final class RadioBluetoothController {
         }
     }
 
-    // MARK: - State
-
-    private func startScan() {
-        lastError = nil
-        connectionState = .scanning
-        logger.info("Starting scan for supported DEWALT services")
-        centralManager.scanForPeripherals(
-            withServices: supportedServiceUUIDs,
-            options: [CBCentralManagerScanOptionAllowDuplicatesKey: false]
-        )
-    }
-
-    /// Starts one bounded launch-time scan. A remembered identifier is preferred. If that
-    /// preference is unavailable, a discovered radio with an existing Keychain code is also
-    /// eligible, allowing the preference to be restored without another manual selection.
-    private func startAutomaticScan() {
-        guard centralManager.state == .poweredOn,
-              activePeripheral == nil,
-              connectionState == .disconnected
-        else { return }
-
-        isAutomaticScan = true
-        automaticReconnectTarget = knownRadioStore.radioID()
-        if let automaticReconnectTarget {
-            logger.info("Automatically scanning for remembered peripheral \(automaticReconnectTarget.uuidString, privacy: .public)")
-        } else {
-            logger.info("Automatically scanning for compatible DEWALT radios")
-        }
-        startScan()
-
-        automaticScanTimeoutTask?.cancel()
-        automaticScanTimeoutTask = Task { [weak self] in
-            do {
-                try await Task.sleep(for: .seconds(15))
-            } catch {
-                return
-            }
-            self?.automaticScanTimedOut()
-        }
-    }
-
-    private func automaticScanTimedOut() {
-        guard isAutomaticScan else { return }
-        let wasLookingForRememberedRadio = automaticReconnectTarget != nil
-        cancelAutomaticScan()
-        centralManager.stopScan()
-        if connectionState == .scanning {
-            connectionState = .disconnected
-        }
-
-        if wasLookingForRememberedRadio {
-            reportError(
-                "The previously authorized radio was not found automatically. Tap Scan for radios to try again.",
-                transitionToFailure: false
-            )
-        } else {
-            logger.info("Automatic radio scan ended without a saved radio nearby")
-        }
-    }
-
-    private func cancelAutomaticScan() {
-        isAutomaticScan = false
-        automaticReconnectTarget = nil
-        automaticScanTimeoutTask?.cancel()
-        automaticScanTimeoutTask = nil
-    }
-
-    private func shouldAutomaticallyConnect(to peripheral: CBPeripheral) -> Bool {
-        guard isAutomaticScan else { return false }
-        if let automaticReconnectTarget {
-            return peripheral.identifier == automaticReconnectTarget
-        }
-
-        do {
-            return try codeStore.code(for: peripheral.identifier) != nil
-        } catch {
-            reportError(
-                "Could not read the saved authorization information: \(error.localizedDescription)",
-                transitionToFailure: false
-            )
-            return false
-        }
-    }
-
-    private func automaticallyConnect(to peripheral: CBPeripheral) {
-        logger.info("Automatically selected peripheral \(peripheral.identifier.uuidString, privacy: .public)")
-        cancelAutomaticScan()
-        centralManager.stopScan()
-
-        Task { [weak self] in
-            guard let self else { return }
-            do {
-                try await connect(to: peripheral.identifier)
-            } catch is CancellationError {
-                // The user disconnected or Bluetooth became unavailable during the attempt.
-            } catch {
-                reportError("Automatic reconnection failed: \(error.localizedDescription)", transitionToFailure: false)
-            }
-        }
-    }
-
-    /// - Parameter reason: Thrown from every call still suspended on the connection that is going away.
-    private func resetConnectionData(keepingDiscovery: Bool, reason: any Error = CancellationError()) {
-        cancelAutomaticScan()
-        connectionGeneration += 1
-        commandCharacteristic = nil
-        activePeripheral = nil
-        connectedRadio = nil
-        packetReassembler.reset()
-        authorizationTimeoutTask?.cancel()
-        authorizationTimeoutTask = nil
-        authorizationHandshake.reset()
-        radioStateIsLive = false
-        if !keepingDiscovery {
-            discoveredRadios = []
-            peripherals = [:]
-        }
-
-        pendingCallback?.continuation.resume(throwing: reason)
-        pendingCallback = nil
-        resumeReply(with: .failure(reason))
-        finishWrites(failingWith: reason)
-        let waiters = disconnectWaiters
-        disconnectWaiters.removeAll()
-        for waiter in waiters {
-            waiter.resume()
-        }
-    }
-
-    private func ensureCurrent(_ session: Int) throws {
-        guard session == connectionGeneration else { throw CancellationError() }
-    }
-
-    /// Reflects an error that is being thrown to the caller in `connectionState`.
-    ///
-    /// Errors from a torn-down or superseded connection are skipped: whatever replaced it owns the state.
-    @discardableResult
-    private func markFailed(_ error: any Error, session: Int) -> Bool {
-        guard session == connectionGeneration, !(error is CancellationError) else { return false }
-        let message = error.localizedDescription
-        connectionState = .failed(message)
-        logger.error("\(message, privacy: .public)")
-        return true
-    }
-
-    /// Marks the connection failed and drops the link, keeping the failure visible once it has closed.
-    private func failConnection(_ error: any Error, session: Int) {
-        guard markFailed(error, session: session) else { return }
-        preserveFailureOnDisconnect = true
-        if let activePeripheral {
-            centralManager.cancelPeripheralConnection(activePeripheral)
-        }
-    }
-
-    /// Records a problem that no caller is waiting on.
-    private func reportError(_ message: String, transitionToFailure: Bool = true) {
-        lastError = message
-        if transitionToFailure {
-            connectionState = .failed(message)
-        }
-        logger.error("\(message, privacy: .public)")
-    }
-
     private typealias ConnectivityReply = (status: ConnectivityStatus?, rawValue: UInt8)
+    private typealias WriteCompletion = (Result<Void, any Error>) -> Void
 
     private struct QueuedWrite {
+        let id = UUID()
         let data: Data
         let containsCredential: Bool
-        let completion: (Result<Void, any Error>) -> Void
-    }
+        var completion: WriteCompletion?
 
-    private struct PendingCallback {
-        let failurePrefix: String
-        let continuation: CheckedContinuation<Void, any Error>
+        init(data: Data, containsCredential: Bool) {
+            self.data = data
+            self.containsCredential = containsCredential
+        }
     }
 }
 
-// MARK: - CoreBluetooth events
+struct ReconnectPolicy: Sendable {
+    let delays: [Duration]
+    let scanDuration: Duration
 
-extension RadioBluetoothController {
+    static let production = ReconnectPolicy(
+        delays: [.zero, .seconds(1), .seconds(2), .seconds(4), .seconds(8), .seconds(16), .seconds(30)],
+        scanDuration: .seconds(15)
+    )
 
-    fileprivate func centralManagerDidUpdateState(_ state: CBManagerState) {
-        bluetoothAvailability = switch state {
-        case .unknown: .unknown
-        case .resetting: .resetting
-        case .unsupported: .unsupported
-        case .unauthorized: .unauthorized
-        case .poweredOff: .poweredOff
-        case .poweredOn: .poweredOn
-        @unknown default: .unknown
-        }
-        logger.info("Bluetooth state changed: \(self.bluetoothAvailability.description, privacy: .public)")
-
-        if state != .poweredOn {
-            cancelAutomaticScan()
-            centralManager.stopScan()
-            if activePeripheral != nil {
-                resetConnectionData(
-                    keepingDiscovery: true,
-                    reason: RadioBluetoothError.bluetoothUnavailable(bluetoothAvailability)
-                )
-            }
-            connectionState = .disconnected
-        } else {
-            startAutomaticScan()
-        }
-    }
-
-    fileprivate func didDiscover(_ peripheral: CBPeripheral, advertisedName: String?, rssi: Int) {
-        let name = peripheral.name ?? advertisedName ?? "Unnamed DEWALT Sound"
-        let radio = DiscoveredRadio(id: peripheral.identifier, name: name, rssi: rssi)
-        peripherals[peripheral.identifier] = peripheral
-        if let index = discoveredRadios.firstIndex(where: { $0.id == radio.id }) {
-            discoveredRadios[index] = radio
-        } else {
-            discoveredRadios.append(radio)
-            discoveredRadios.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        }
-        logger.info("Discovered \(name, privacy: .public) (\(peripheral.identifier.uuidString, privacy: .public)), RSSI \(rssi, privacy: .public)")
-
-        if shouldAutomaticallyConnect(to: peripheral) {
-            automaticallyConnect(to: peripheral)
-        }
-    }
-
-    fileprivate func didConnect() {
-        resumeCallback(with: nil)
-    }
-
-    fileprivate func didFailToConnect(error: (any Error)?) {
-        let message = error?.localizedDescription ?? "The radio did not accept the connection."
-        let failure = RadioBluetoothError.connectionFailed("Connection failed: \(message)")
-        // The pending `connect(to:)` throws this, so it is not repeated in `lastError`.
-        resetConnectionData(keepingDiscovery: true, reason: failure)
-        connectionState = .failed(failure.localizedDescription)
-        logger.error("\(failure.localizedDescription, privacy: .public)")
-    }
-
-    fileprivate func didDisconnect(_ peripheral: CBPeripheral, error: (any Error)?) {
-        logger.info("Disconnected from \(peripheral.identifier.uuidString, privacy: .public)")
-        let wasRequested = connectionState == .disconnecting
-        let shouldKeepFailure = preserveFailureOnDisconnect
-        preserveFailureOnDisconnect = false
-        guard let error, !shouldKeepFailure else {
-            resetConnectionData(keepingDiscovery: true)
-            if !shouldKeepFailure {
-                connectionState = .disconnected
-                if !wasRequested {
-                    startAutomaticScan()
-                }
-            }
-            return
-        }
-        let failure = RadioBluetoothError.disconnected(error.localizedDescription)
-        resetConnectionData(keepingDiscovery: true, reason: failure)
-        connectionState = .disconnected
-        logger.error("\(failure.localizedDescription, privacy: .public)")
-        startAutomaticScan()
-    }
-
-    fileprivate func didDiscoverServices(error: (any Error)?) {
-        resumeCallback(with: error)
-    }
-
-    fileprivate func didDiscoverCharacteristics(error: (any Error)?) {
-        resumeCallback(with: error)
-    }
-
-    fileprivate func didUpdateNotificationState(for characteristic: CBCharacteristic, error: (any Error)?) {
-        guard characteristic.uuid == stateUUID else { return }
-        resumeCallback(with: error)
-    }
-
-    fileprivate func didUpdateValue(for characteristic: CBCharacteristic, error: (any Error)?) {
-        guard characteristic.uuid == stateUUID else { return }
-        if let error {
-            reportError("State update failed: \(error.localizedDescription)", transitionToFailure: false)
-            return
-        }
-        guard let fragment = characteristic.value else {
-            reportError("Received an empty state update.", transitionToFailure: false)
-            return
-        }
-        logger.debug("RX \(fragment.hexadecimalString, privacy: .public)")
-
-        do {
-            guard let packet = try packetReassembler.consume(fragment) else { return }
-            handle(try RadioResponseDecoder.decode(packet))
-        } catch {
-            reportError("Ignored malformed radio packet: \(error.localizedDescription)", transitionToFailure: false)
-        }
-    }
-
-    fileprivate func didWriteValue(for characteristic: CBCharacteristic, error: (any Error)?) {
-        guard characteristic.uuid == commandUUID, let write = currentWrite else { return }
-        if let error {
-            finishWrites(failingWith: RadioBluetoothError.writeFailed(error.localizedDescription))
-            return
-        }
-        currentWrite = nil
-        logger.debug("GATT write completed; awaiting any application-level response")
-        write.completion(.success(()))
-        writeNextIfPossible()
+    func delay(forAttempt attempt: Int) -> Duration {
+        delays[min(attempt, delays.count - 1)]
     }
 }
 
-/// Keeps the Objective-C delegate surface out of the controller's public API.
-///
-/// CoreBluetooth invokes these delegates on the main queue supplied at manager creation, and the
-/// controller handles each event synchronously so that events and continuations stay in order.
+#if !canImport(CoreBluetooth) && !os(Linux)
 @MainActor
-private final class DelegateProxy: NSObject, @preconcurrency CBCentralManagerDelegate, @preconcurrency CBPeripheralDelegate {
-
-    weak var controller: RadioBluetoothController?
-
-    func centralManagerDidUpdateState(_ central: CBCentralManager) {
-        controller?.centralManagerDidUpdateState(central.state)
+private final class UnsupportedBluetoothTransport: BluetoothTransport {
+    let events = AsyncStream<BluetoothTransportEvent> { continuation in
+        continuation.yield(.availability(.unsupported))
+        continuation.finish()
     }
 
-    func centralManager(
-        _ central: CBCentralManager,
-        didDiscover peripheral: CBPeripheral,
-        advertisementData: [String: Any],
-        rssi RSSI: NSNumber
-    ) {
-        controller?.didDiscover(
-            peripheral,
-            advertisedName: advertisementData[CBAdvertisementDataLocalNameKey] as? String,
-            rssi: RSSI.intValue
-        )
+    func startScanning(serviceUUIDs: [String]) async throws {
+        throw BluetoothTransportError.unavailable("Bluetooth LE is unavailable on this platform.")
     }
-
-    func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
-        controller?.didConnect()
+    func stopScanning() async {}
+    func connect(
+        to deviceID: UUID,
+        serviceUUIDs: [String],
+        commandCharacteristicUUID: String,
+        stateCharacteristicUUID: String
+    ) async throws {
+        throw BluetoothTransportError.unavailable("Bluetooth LE is unavailable on this platform.")
     }
-
-    func centralManager(
-        _ central: CBCentralManager,
-        didFailToConnect peripheral: CBPeripheral,
-        error: (any Error)?
-    ) {
-        controller?.didFailToConnect(error: error)
-    }
-
-    func centralManager(
-        _ central: CBCentralManager,
-        didDisconnectPeripheral peripheral: CBPeripheral,
-        error: (any Error)?
-    ) {
-        controller?.didDisconnect(peripheral, error: error)
-    }
-
-    func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: (any Error)?) {
-        controller?.didDiscoverServices(error: error)
-    }
-
-    func peripheral(
-        _ peripheral: CBPeripheral,
-        didDiscoverCharacteristicsFor service: CBService,
-        error: (any Error)?
-    ) {
-        controller?.didDiscoverCharacteristics(error: error)
-    }
-
-    func peripheral(
-        _ peripheral: CBPeripheral,
-        didUpdateNotificationStateFor characteristic: CBCharacteristic,
-        error: (any Error)?
-    ) {
-        controller?.didUpdateNotificationState(for: characteristic, error: error)
-    }
-
-    func peripheral(
-        _ peripheral: CBPeripheral,
-        didUpdateValueFor characteristic: CBCharacteristic,
-        error: (any Error)?
-    ) {
-        controller?.didUpdateValue(for: characteristic, error: error)
-    }
-
-    func peripheral(
-        _ peripheral: CBPeripheral,
-        didWriteValueFor characteristic: CBCharacteristic,
-        error: (any Error)?
-    ) {
-        controller?.didWriteValue(for: characteristic, error: error)
+    func disconnect() async {}
+    func write(_ data: Data, withResponse: Bool) async throws {
+        throw BluetoothTransportError.unavailable("Bluetooth LE is unavailable on this platform.")
     }
 }
+#endif
