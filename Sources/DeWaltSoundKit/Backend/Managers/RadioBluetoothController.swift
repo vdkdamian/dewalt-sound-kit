@@ -9,14 +9,28 @@ public final class RadioBluetoothController {
     public static let commandCharacteristicUUID = "8643DE46-ABF5-4C9C-B9B0-777B6EA404DF"
     public static let stateCharacteristicUUID = "864363B8-ABF5-4C9C-B9B0-777B6EA404DF"
 
-    public private(set) var bluetoothAvailability: BluetoothAvailability = .unknown
-    public private(set) var connectionState: RadioConnectionState = .disconnected
-    public private(set) var discoveredRadios: [DiscoveredRadio] = []
-    public private(set) var connectedRadio: DiscoveredRadio?
+    public private(set) var bluetoothAvailability: BluetoothAvailability = .unknown {
+        didSet { publish(.bluetoothAvailabilityChanged(bluetoothAvailability)) }
+    }
+    public private(set) var connectionState: RadioConnectionState = .disconnected {
+        didSet { publish(.connectionStateChanged(connectionState)) }
+    }
+    public private(set) var discoveredRadios: [DiscoveredRadio] = [] {
+        didSet { publish(.discoveredRadiosChanged(discoveredRadios)) }
+    }
+    public private(set) var connectedRadio: DiscoveredRadio? {
+        didSet { publish(.connectedRadioChanged(connectedRadio)) }
+    }
     public private(set) var lastKnownRadio: DiscoveredRadio?
-    public private(set) var radioState = RadioState()
-    public private(set) var radioStateIsLive = false
-    public private(set) var lastError: String?
+    public private(set) var radioState = RadioState() {
+        didSet { publish(.radioStateChanged(radioState)) }
+    }
+    public private(set) var radioStateIsLive = false {
+        didSet { publish(.radioStateLivenessChanged(radioStateIsLive)) }
+    }
+    public private(set) var lastError: String? {
+        didSet { publish(.errorChanged(lastError)) }
+    }
 
     private let logger = RadioLogger()
     @ObservationIgnored private let transport: any BluetoothTransport
@@ -48,6 +62,9 @@ public final class RadioBluetoothController {
     @ObservationIgnored private var reconnectAttempt = 0
     @ObservationIgnored private var reconnectSuppressed = false
     @ObservationIgnored private var intentionalDisconnect = false
+    @ObservationIgnored private var eventContinuations: [
+        UUID: AsyncStream<RadioControllerEvent>.Continuation
+    ] = [:]
 
     public convenience init() {
         #if canImport(CoreBluetooth)
@@ -82,6 +99,19 @@ public final class RadioBluetoothController {
     }
 
     public var hasConfiguredRadio: Bool { knownRadioStore.radioID() != nil }
+    public var configuredRadioID: UUID? { knownRadioStore.radioID() }
+
+    /// A bounded stream of controller state changes. Each subscriber has an independent buffer,
+    /// so a slow observer cannot block Bluetooth processing or grow memory without bound.
+    public func events() -> AsyncStream<RadioControllerEvent> {
+        let id = UUID()
+        return AsyncStream(bufferingPolicy: .bufferingNewest(64)) { continuation in
+            eventContinuations[id] = continuation
+            continuation.onTermination = { [weak self] _ in
+                Task { @MainActor in self?.eventContinuations[id] = nil }
+            }
+        }
+    }
 
     public func startScanning() throws {
         guard bluetoothAvailability == .poweredOn else {
@@ -122,6 +152,13 @@ public final class RadioBluetoothController {
         connectionState = .disconnected
         intentionalDisconnect = false
         logger.info("Disconnected from the radio")
+    }
+
+    /// Re-enables the controller's built-in reconnect policy after an intentional disconnect.
+    /// The previously authorized radio identifier is restored by `KnownRadioStore`.
+    public func requestReconnect() {
+        reconnectSuppressed = false
+        startAutomaticReconnect()
     }
 
     public func pairWithNewCode() async throws {
@@ -206,6 +243,16 @@ public final class RadioBluetoothController {
         try await send(RadioCommandEncoder.selectSource(
             source, language: radioState.status?.language ?? 1
         ))
+    }
+
+    public func setPower(_ isOn: Bool) async throws {
+        try requireAuthorization()
+        try await send(RadioCommandEncoder.setPower(isOn))
+    }
+
+    public func requestPowerStatus() async throws {
+        try requireAuthorization()
+        try await send(RadioCommandEncoder.powerStatusRequest())
     }
 
     public func setEqualizer(bass: Int, middle: Int, treble: Int) async throws {
@@ -618,7 +665,10 @@ public final class RadioBluetoothController {
             guard let packet = try packetReassembler.consume(fragment) else { return }
             handle(try RadioResponseDecoder.decode(packet))
         } catch {
-            reportError("Ignored malformed radio packet: \(error.localizedDescription)", transitionToFailure: false)
+            // A single malformed record should not turn a successful authorization into a
+            // user-facing "Radio unavailable" alert. Keep it in diagnostics and continue
+            // processing subsequent state records.
+            logger.error("Ignored malformed radio packet: \(error.localizedDescription)")
         }
     }
 
@@ -756,6 +806,12 @@ public final class RadioBluetoothController {
         lastError = message
         if transitionToFailure { connectionState = .failed(message) }
         logger.error(message)
+    }
+
+    private func publish(_ event: RadioControllerEvent) {
+        for continuation in eventContinuations.values {
+            continuation.yield(event)
+        }
     }
 
     private func requireAuthorization() throws {

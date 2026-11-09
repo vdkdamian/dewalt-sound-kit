@@ -53,6 +53,9 @@ final class RadioProtocolTests: XCTestCase {
         XCTAssertEqual(RadioCommandEncoder.scanFM(upward: false), Data([0x03, 2]))
         XCTAssertEqual(RadioCommandEncoder.scanDAB(), Data([0x09, 0]))
         XCTAssertEqual(RadioCommandEncoder.requestDABStationList(), Data([0x41, 0]))
+        XCTAssertEqual(RadioCommandEncoder.setPower(true), Data([0x66, 1]))
+        XCTAssertEqual(RadioCommandEncoder.setPower(false), Data([0x66, 0]))
+        XCTAssertEqual(RadioCommandEncoder.powerStatusRequest(), Data([0x68]))
     }
 
     func testPresetAndEqualizerCommandsMatchRecoveredLayouts() throws {
@@ -107,6 +110,24 @@ final class RadioProtocolTests: XCTestCase {
             response,
             .fmPreset(FMStation(preset: 4, frequencyHundredthsMHz: 9_870, name: "Rock"))
         )
+    }
+
+    func testDecodesEmptyFMPresetWithoutTreatingItAsMalformed() throws {
+        XCTAssertEqual(
+            try RadioResponseDecoder.decode(Data([0x02, 4, 0, 0, 0, 0, 0])),
+            .fmPreset(FMStation(preset: 4, frequencyHundredthsMHz: 0, name: nil))
+        )
+    }
+
+    func testInvalidFMFrequencyIsNotReportedAsAnIncompletePacket() {
+        XCTAssertThrowsError(
+            try RadioResponseDecoder.decode(Data([0x02, 4, 1, 2, 3, 4, 5]))
+        ) { error in
+            XCTAssertEqual(
+                error as? RadioProtocolError,
+                .invalidPayload(command: 0x02, field: "frequency")
+            )
+        }
     }
 
     func testDecodesDABRecordsAndInactiveMarker() throws {

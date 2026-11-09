@@ -24,5 +24,6 @@ public enum RadioCommand {
     public static let connectivityAcknowledgement: UInt8 = 0x61
     public static let newConnectionRequest: UInt8 = 0x62
     public static let registerUserCode: UInt8 = 0x63
+    public static let power: UInt8 = 0x66
     public static let powerStatus: UInt8 = 0x68
 }
