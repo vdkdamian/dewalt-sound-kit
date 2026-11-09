@@ -104,13 +104,16 @@ public enum RadioResponseDecoder {
         _ digits: ArraySlice<UInt8>,
         command: UInt8
     ) throws -> Int {
+        // Empty preset slots are reported as five NUL bytes by the radio. Preserve them as a
+        // zero-frequency station so the controller can remove/ignore that preset normally.
+        if digits.allSatisfy({ $0 == 0 }) { return 0 }
+
         guard digits.allSatisfy({ (48...57).contains($0) }),
               let frequency = Int(String(decoding: digits, as: UTF8.self))
         else {
-            throw RadioProtocolError.incompletePacket(
+            throw RadioProtocolError.invalidPayload(
                 command: command,
-                expected: 7,
-                actual: 2 + digits.count
+                field: "frequency"
             )
         }
         return frequency

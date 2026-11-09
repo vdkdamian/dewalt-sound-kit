@@ -89,6 +89,59 @@ final class RadioBluetoothControllerTests: XCTestCase {
         XCTAssertEqual(harness.transport.startScanCount, scansBeforeDisconnect)
     }
 
+    func testPowerCommandUsesDedicatedProtocolCommand() async throws {
+        let harness = makeHarness()
+        let radioID = UUID()
+        await discover(radioID, in: harness)
+        try await authorize(radioID, in: harness)
+
+        try await harness.controller.setPower(false)
+        try await harness.controller.setPower(true)
+
+        XCTAssertEqual(harness.transport.writes.suffix(2), [Data([0x66, 0]), Data([0x66, 1])])
+    }
+
+    func testMalformedNotificationDoesNotPublishUserFacingError() async throws {
+        let harness = makeHarness()
+        let radioID = UUID()
+        await discover(radioID, in: harness)
+        try await authorize(radioID, in: harness)
+
+        harness.transport.emit(.notification(Data([0x02, 4, 1, 2, 3, 4, 5])))
+        try await Task.sleep(for: .milliseconds(20))
+
+        XCTAssertNil(harness.controller.lastError)
+        XCTAssertEqual(harness.controller.connectionState, .authorized)
+    }
+
+    func testRequestReconnectResumesPolicyAfterIntentionalDisconnect() async throws {
+        let harness = makeHarness()
+        let radioID = UUID()
+        await discover(radioID, in: harness)
+        try await authorize(radioID, in: harness)
+        await harness.controller.disconnect()
+        let scansBeforeReconnect = harness.transport.startScanCount
+
+        harness.controller.requestReconnect()
+        await waitUntil { harness.transport.startScanCount > scansBeforeReconnect }
+
+        XCTAssertEqual(harness.controller.connectionState, .scanning)
+        XCTAssertEqual(harness.controller.configuredRadioID, radioID)
+    }
+
+    func testControllerEventsPublishStateChanges() async {
+        let harness = makeHarness()
+        let stream = harness.controller.events()
+        var iterator = stream.makeAsyncIterator()
+
+        harness.transport.emit(.availability(.poweredOn))
+
+        guard case let .bluetoothAvailabilityChanged(value) = await iterator.next() else {
+            return XCTFail("Expected a Bluetooth availability event")
+        }
+        XCTAssertEqual(value, .poweredOn)
+    }
+
     func testDisconnectCancelsPendingConnection() async {
         let harness = makeHarness()
         let radioID = UUID()

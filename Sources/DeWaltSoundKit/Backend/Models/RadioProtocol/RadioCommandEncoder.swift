@@ -122,6 +122,14 @@ public enum RadioCommandEncoder {
         Data([RadioCommand.equalizerPreset, preset.rawValue])
     }
 
+    public static func setPower(_ isOn: Bool) -> Data {
+        Data([RadioCommand.power, isOn ? 1 : 0])
+    }
+
+    public static func powerStatusRequest() -> Data {
+        Data([RadioCommand.powerStatus])
+    }
+
     private static func frequencyDigits(_ frequencyHundredthsMHz: Int) throws -> [UInt8] {
         guard (0...99_999).contains(frequencyHundredthsMHz) else {
             throw RadioProtocolError.valueOutOfRange("FM frequency")
