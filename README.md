@@ -155,6 +155,10 @@ test suite.
 
 ## Known limitations
 
+> [!NOTE]
+> This section documents known limitations only.  
+> Bugs are tracked separately in the **GitHub Issues** section.
+
 - Physical DeWalt hardware behavior has not yet been validated on Raspberry Pi.
 - The existing radio protocol only writes commands and receives state indications, so the Linux
   backend does not expose an otherwise-unused public characteristic-read API.
