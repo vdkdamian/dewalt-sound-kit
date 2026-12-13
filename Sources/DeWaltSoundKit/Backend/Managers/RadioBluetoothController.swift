@@ -66,13 +66,13 @@ public final class RadioBluetoothController {
         UUID: AsyncStream<RadioControllerEvent>.Continuation
     ] = [:]
 
-    public convenience init() {
+    public convenience init(autoReconnect: Bool = true) {
         #if canImport(CoreBluetooth)
-        self.init(transport: CoreBluetoothTransport())
+        self.init(transport: CoreBluetoothTransport(), autoReconnect: autoReconnect)
         #elseif os(Linux)
-        self.init(transport: BlueZBluetoothTransport())
+        self.init(transport: BlueZBluetoothTransport(), autoReconnect: autoReconnect)
         #else
-        self.init(transport: UnsupportedBluetoothTransport())
+        self.init(transport: UnsupportedBluetoothTransport(), autoReconnect: autoReconnect)
         #endif
     }
 
@@ -80,12 +80,14 @@ public final class RadioBluetoothController {
         transport: any BluetoothTransport,
         codeStore: any AuthorizationCodeStoring = AuthorizationCodeStore(),
         knownRadioStore: KnownRadioStore = KnownRadioStore(),
-        reconnectPolicy: ReconnectPolicy = .production
+        reconnectPolicy: ReconnectPolicy = .production,
+        autoReconnect: Bool = true
     ) {
         self.transport = transport
         self.codeStore = codeStore
         self.knownRadioStore = knownRadioStore
         self.reconnectPolicy = reconnectPolicy
+        self.reconnectSuppressed = !autoReconnect
         observeTransportEvents()
     }
 
@@ -130,6 +132,9 @@ public final class RadioBluetoothController {
     public func clearLastError() { lastError = nil }
 
     public func connect(to radioID: UUID) async throws {
+        guard activeRadioID == nil, !isConnectionInProgress, !intentionalDisconnect else {
+            throw RadioBluetoothError.connectionFailed("A radio operation is already in progress.")
+        }
         reconnectSuppressed = false
         cancelAutomaticReconnect()
         try await connect(to: radioID, automatically: false)
@@ -137,26 +142,25 @@ public final class RadioBluetoothController {
 
     public func disconnect() async {
         reconnectSuppressed = true
+        guard !intentionalDisconnect else { return }
         intentionalDisconnect = true
+        defer { intentionalDisconnect = false }
         cancelAutomaticReconnect()
-        stopScan()
-        guard activeRadioID != nil else {
-            connectionState = .disconnected
-            intentionalDisconnect = false
-            return
-        }
-
+        cancelScanTasks()
+        let hadConnection = activeRadioID != nil
         connectionState = .disconnecting
         resetConnectionData(keepingDiscovery: true)
-        await transport.disconnect()
+        // Cancel a pending physical connect before waiting for scan cleanup.
+        if hadConnection { await transport.disconnect() }
+        await transport.stopScanning()
         connectionState = .disconnected
-        intentionalDisconnect = false
         logger.info("Disconnected from the radio")
     }
 
     /// Re-enables the controller's built-in reconnect policy after an intentional disconnect.
     /// The previously authorized radio identifier is restored by `KnownRadioStore`.
     public func requestReconnect() {
+        guard !intentionalDisconnect else { return }
         reconnectSuppressed = false
         startAutomaticReconnect()
     }
@@ -365,13 +369,12 @@ public final class RadioBluetoothController {
         guard discoveredRadios.contains(where: { $0.id == radioID }) else {
             throw RadioBluetoothError.radioUnavailable
         }
-        guard activeRadioID == nil, !isConnectionInProgress else {
+        guard activeRadioID == nil, !isConnectionInProgress, !intentionalDisconnect else {
             throw RadioBluetoothError.connectionFailed("A connection attempt is already in progress.")
         }
 
-        scanTimeoutTask?.cancel()
-        scanTimeoutTask = nil
-        await transport.stopScanning()
+        try Task.checkCancellation()
+        cancelScanTasks()
         resetConnectionData(keepingDiscovery: true)
         if radioStateRadioID != radioID { radioState = RadioState() }
         let session = connectionGeneration
@@ -383,6 +386,9 @@ public final class RadioBluetoothController {
         logger.info("Connecting to radio \(radioID.uuidString)")
 
         do {
+            await transport.stopScanning()
+            try ensureCurrent(session)
+            try Task.checkCancellation()
             try await transport.connect(
                 to: radioID,
                 serviceUUIDs: supportedServiceUUIDs,
@@ -392,6 +398,7 @@ public final class RadioBluetoothController {
             try ensureCurrent(session)
             linkIsReady = true
         } catch {
+            guard session == connectionGeneration else { throw CancellationError() }
             let message = error.localizedDescription
             await transport.disconnect()
             guard session == connectionGeneration else { throw CancellationError() }
@@ -607,6 +614,7 @@ public final class RadioBluetoothController {
             startAutomaticReconnect()
             return
         }
+        cancelAutomaticReconnect()
         stopScan()
         if activeRadioID != nil {
             resetConnectionData(
@@ -634,8 +642,11 @@ public final class RadioBluetoothController {
         reconnectTask = nil
         scanTimeoutTask?.cancel()
         scanTimeoutTask = nil
+        let generation = connectionGeneration
         Task { [weak self] in
-            guard let self else { return }
+            guard let self, self.connectionGeneration == generation, !self.reconnectSuppressed,
+                  self.reconnectTarget == device.id, self.bluetoothAvailability == .poweredOn
+            else { return }
             do {
                 try await self.connect(to: device.id, automatically: true)
             } catch is CancellationError {
@@ -722,16 +733,21 @@ public final class RadioBluetoothController {
     }
 
     private func stopScan() {
-        scanTask?.cancel()
-        scanTask = nil
-        scanTimeoutTask?.cancel()
-        scanTimeoutTask = nil
+        cancelScanTasks()
         Task { [transport] in await transport.stopScanning() }
         if connectionState == .scanning { connectionState = .disconnected }
     }
 
+    private func cancelScanTasks() {
+        scanTask?.cancel()
+        scanTask = nil
+        scanTimeoutTask?.cancel()
+        scanTimeoutTask = nil
+    }
+
     private func startAutomaticReconnect() {
         guard !reconnectSuppressed,
+              !intentionalDisconnect,
               reconnectTask == nil,
               bluetoothAvailability == .poweredOn,
               activeRadioID == nil,
@@ -752,6 +768,7 @@ public final class RadioBluetoothController {
             do { try await Task.sleep(for: self.reconnectPolicy.scanDuration) } catch { return }
             guard self.activeRadioID == nil else { return }
             await self.transport.stopScanning()
+            guard !Task.isCancelled else { return }
             if self.connectionState == .scanning { self.connectionState = .disconnected }
             self.reconnectTask = nil
             self.startAutomaticReconnect()

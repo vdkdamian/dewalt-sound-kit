@@ -129,6 +129,44 @@ final class RadioBluetoothControllerTests: XCTestCase {
         XCTAssertEqual(harness.controller.configuredRadioID, radioID)
     }
 
+    func testPreviouslyAuthorizedRadioDoesNotScanBeforeReconnectIsEnabled() async {
+        let radioID = UUID()
+        let harness = makeHarness(configuredRadioID: radioID, autoReconnect: false)
+        await discover(radioID, in: harness)
+        XCTAssertEqual(harness.controller.connectionState, .disconnected)
+        XCTAssertEqual(harness.transport.startScanCount, 0)
+
+        harness.controller.requestReconnect()
+        await waitUntil { harness.transport.startScanCount > 0 }
+        XCTAssertEqual(harness.controller.connectionState, .scanning)
+    }
+
+    func testReleasePreventsConnectionWhileScanCleanupIsSuspended() async {
+        let harness = makeHarness()
+        let radioID = UUID()
+        await discover(radioID, in: harness)
+        let (entered, enteredSignal) = AsyncStream<Void>.makeStream()
+        let (resume, resumeSignal) = AsyncStream<Void>.makeStream()
+        harness.transport.nextScanStop = {
+            enteredSignal.finish()
+            for await _ in resume {}
+        }
+
+        let connect = Task { try await harness.controller.connect(to: radioID) }
+        for await _ in entered {}
+        await harness.controller.disconnect()
+        resumeSignal.finish()
+
+        do {
+            try await connect.value
+            XCTFail("Expected the interrupted connection to be cancelled")
+        } catch {
+            XCTAssertTrue(error is CancellationError)
+        }
+        XCTAssertEqual(harness.transport.connectCount, 0)
+        XCTAssertEqual(harness.controller.connectionState, .disconnected)
+    }
+
     func testControllerEventsPublishStateChanges() async {
         let harness = makeHarness()
         let stream = harness.controller.events()
@@ -161,20 +199,23 @@ final class RadioBluetoothControllerTests: XCTestCase {
         XCTAssertEqual(harness.controller.connectionState, .disconnected)
     }
 
-    private func makeHarness() -> Harness {
+    private func makeHarness(configuredRadioID: UUID? = nil, autoReconnect: Bool = true) -> Harness {
         let transport = MockBluetoothTransport()
         let store = TestAuthorizationCodeStore()
         let suite = "RadioBluetoothControllerTests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)
+        let knownRadioStore = KnownRadioStore(defaults: defaults)
+        if let configuredRadioID { knownRadioStore.save(configuredRadioID) }
         let controller = RadioBluetoothController(
             transport: transport,
             codeStore: store,
-            knownRadioStore: KnownRadioStore(defaults: defaults),
+            knownRadioStore: knownRadioStore,
             reconnectPolicy: ReconnectPolicy(
                 delays: [.zero, .milliseconds(10)],
                 scanDuration: .milliseconds(50)
-            )
+            ),
+            autoReconnect: autoReconnect
         )
         return Harness(controller: controller, transport: transport)
     }
@@ -242,6 +283,8 @@ private final class MockBluetoothTransport: BluetoothTransport {
 
     var connectError: (any Error)?
     var suspendConnect = false
+    var nextScanStop: (@MainActor () async -> Void)?
+    private(set) var connectCount = 0
     private(set) var startScanCount = 0
     private(set) var stopScanCount = 0
     private(set) var disconnectCount = 0
@@ -261,7 +304,12 @@ private final class MockBluetoothTransport: BluetoothTransport {
     }
 
     func startScanning(serviceUUIDs: [String]) async throws { startScanCount += 1 }
-    func stopScanning() async { stopScanCount += 1 }
+    func stopScanning() async {
+        stopScanCount += 1
+        let next = nextScanStop
+        nextScanStop = nil
+        await next?()
+    }
 
     func connect(
         to deviceID: UUID,
@@ -269,6 +317,7 @@ private final class MockBluetoothTransport: BluetoothTransport {
         commandCharacteristicUUID: String,
         stateCharacteristicUUID: String
     ) async throws {
+        connectCount += 1
         if let connectError { throw connectError }
         if suspendConnect {
             try await withCheckedThrowingContinuation { connectContinuation = $0 }
