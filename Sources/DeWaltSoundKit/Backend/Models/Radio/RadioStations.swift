@@ -5,7 +5,7 @@
 
 import Foundation
 
-public struct FMStation: Identifiable, Equatable, Sendable {
+public struct FMStation: Codable, Identifiable, Equatable, Sendable {
 
     public let preset: UInt8
     /// The five protocol digits interpreted as hundredths of a MHz (for example 9870 is 98.70 MHz).
@@ -25,12 +25,13 @@ public struct FMStation: Identifiable, Equatable, Sendable {
     }
 }
 
-public struct DABStation: Identifiable, Equatable, Sendable {
+public struct DABStation: Codable, Identifiable, Equatable, Sendable {
 
     public let preset: UInt8
     public let stationIndex: UInt8
     public let name: String
     public let isActive: Bool
+    private enum CodingKeys: String, CodingKey { case preset, stationIndex, name, isActive = "active" }
 
     public var id: String { "dab-\(preset)-\(stationIndex)" }
 
