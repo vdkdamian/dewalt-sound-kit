@@ -293,22 +293,19 @@ final class BlueZBluetoothTransport: BluetoothTransport {
                     await self?.handleBlueZOwnerChanged(message, connection: connection)
                 }
             }
-            // The BLE flow is signal-driven. This low-frequency call only detects a lost system
-            // bus connection, for which no D-Bus signal can arrive.
-            group.addTask { [weak self] in
+            // Debian's system bus can deny Peer.Ping to an unprivileged service.
+            // GetId is a bus operation. Even an error reply proves the socket is alive.
+            group.addTask {
                 while !Task.isCancelled {
-                    do { try await Task.sleep(for: .seconds(30)) } catch { break }
-                    guard let self else { break }
-                    do {
-                        try await self.call(
-                            connection,
-                            destination: "org.freedesktop.DBus",
-                            path: "/org/freedesktop/DBus",
-                            interface: "org.freedesktop.DBus.Peer",
-                            method: "Ping"
-                        )
-                    } catch {
-                        break
+                    do { try await Task.sleep(for: .seconds(30)) } catch { return }
+                    for attempt in 0..<2 {
+                        do {
+                            try await Self.checkBus(connection)
+                            break
+                        } catch {
+                            guard attempt == 0, !Task.isCancelled else { return }
+                            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                        }
                     }
                 }
             }
@@ -317,6 +314,19 @@ final class BlueZBluetoothTransport: BluetoothTransport {
         }
         guard !Task.isCancelled else { throw CancellationError() }
         throw BluetoothTransportError.operationFailed("The BlueZ D-Bus connection ended.")
+    }
+
+    nonisolated static func checkBus(_ connection: DBusClient.Connection) async throws {
+        let request = DBusRequest.createMethodCall(
+            destination: "org.freedesktop.DBus",
+            path: "/org/freedesktop/DBus",
+            interface: "org.freedesktop.DBus",
+            method: "GetId",
+            body: []
+        )
+        guard try await connection.send(request, timeoutNanoseconds: 10_000_000_000) != nil else {
+            throw BluetoothTransportError.operationFailed("No reply from the system bus.")
+        }
     }
 
     private func requireConnection() async throws -> DBusClient.Connection {
