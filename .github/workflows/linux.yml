@@ -50,3 +50,21 @@ jobs:
         run: swift build --build-tests
       - name: Test
         run: swift test --skip-build
+      - name: Recover the selected radio in a fresh process
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          export XDG_CONFIG_HOME="$tmp"
+          cat > "$tmp/main.swift" <<'SWIFT'
+          import Foundation
+          let store = KnownRadioStore()
+          if let value = CommandLine.arguments.dropFirst().first {
+              store.save(UUID(uuidString: value)!)
+          } else {
+              print(store.radioID()?.uuidString ?? "missing")
+          }
+          SWIFT
+          swiftc Sources/DeWaltSoundKit/Backend/Models/KnownRadioStore.swift "$tmp/main.swift" -o "$tmp/store"
+          id=08C481F8-FDE1-4589-AE09-103AF1EA33BD
+          "$tmp/store" "$id"
+          test "$("$tmp/store")" = "$id"

@@ -23,5 +23,9 @@ struct KnownRadioStore {
 
     func save(_ radioID: UUID) {
         defaults.set(radioID.uuidString, forKey: Self.key)
+        #if os(Linux)
+        // The headless service can exit before Foundation flushes its defaults.
+        defaults.synchronize()
+        #endif
     }
 }
