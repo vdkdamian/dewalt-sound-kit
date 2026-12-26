@@ -5,7 +5,7 @@
 //  Created by Damian Van de Kauter on 13/10/2026.
 //
 
-import struct Foundation.Data
+import Foundation
 
 public struct RadioState: Equatable, Sendable {
     
@@ -47,6 +47,46 @@ public struct RadioState: Equatable, Sendable {
 
     public var favorites: [RadioFavorite] {
         fmPresets.map(RadioFavorite.fm) + dabPresets.map(RadioFavorite.dab)
+    }
+
+    public func isCurrent(_ favorite: RadioFavorite) -> Bool {
+        guard status?.source == favorite.source else { return false }
+        return switch favorite {
+        case let .fm(station): currentFMStation?.frequencyHundredthsMHz == station.frequencyHundredthsMHz
+        case let .dab(station): currentDABStation?.stationIndex == station.stationIndex
+        }
+    }
+
+    /// The favorite after or before the current station, wrapping around at the ends.
+    /// Starts at the first or last favorite when the current station is not one.
+    public func adjacentFavorite(forward: Bool) -> RadioFavorite? {
+        let favorites = favorites
+        guard favorites.count > 1 else { return nil }
+        guard let index = favorites.firstIndex(where: isCurrent) else {
+            return forward ? favorites.first : favorites.last
+        }
+        return favorites[(index + (forward ? 1 : favorites.count - 1)) % favorites.count]
+    }
+
+    /// The FM or DAB station that is on, without song information. Nil for other sources.
+    public var nowPlaying: NowPlaying? {
+        guard isPoweredOn != false else { return nil }
+        let station: String
+        switch status?.source {
+        case .fm:
+            guard let fm = currentFMStation else { return nil }
+            let name = fm.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            station = name.isEmpty ? fm.formattedFrequency : name
+        case .dab:
+            guard let dab = currentDABStation else { return nil }
+            let name = dab.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            station = name.isEmpty ? "Station \(dab.stationIndex)" : name
+        default: return nil
+        }
+        return NowPlaying(station: station, source: status?.source == .fm ? "FM" : "DAB",
+                          volume: audioParameters.map { Int($0.volume) },
+                          battery: status.map { Int($0.batteryLevel) },
+                          canSkip: favorites.count > 1)
     }
 
     /// The Android client forms these values by concatenating the decimal values of INFO bytes 1/2

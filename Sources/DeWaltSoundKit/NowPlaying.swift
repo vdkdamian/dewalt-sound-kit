@@ -9,12 +9,40 @@ public struct NowPlaying: Codable, Hashable, Sendable {
     public let source: String
     public let title: String?
     public let artist: String?
+    /// Known only when the playlist reports the duration of the current song.
+    public let startedAt: Date?
+    public let endsAt: Date?
 
-    public init(station: String, source: String, title: String? = nil, artist: String? = nil) {
+    // Radio state next to the song. Optional, so state from an older server still decodes.
+    public var volume: Int?
+    public var battery: Int?
+    public var canSkip: Bool?
+
+    public init(station: String, source: String, title: String? = nil, artist: String? = nil,
+                startedAt: Date? = nil, endsAt: Date? = nil,
+                volume: Int? = nil, battery: Int? = nil, canSkip: Bool? = nil) {
         self.station = station
         self.source = source
         self.title = title
         self.artist = artist
+        self.startedAt = startedAt
+        self.endsAt = endsAt
+        self.volume = volume
+        self.battery = battery
+        self.canSkip = canSkip
+    }
+
+    public func isSameStation(as other: NowPlaying) -> Bool {
+        station == other.station && source == other.source
+    }
+
+    /// Keeps the song and takes the volume, battery and favorites from `radio`.
+    public func with(radio: NowPlaying) -> NowPlaying {
+        var value = self
+        value.volume = radio.volume
+        value.battery = radio.battery
+        value.canSkip = radio.canSkip
+        return value
     }
 
     public var headline: String { title ?? station }
@@ -51,7 +79,8 @@ public actor Playlist {
               start <= now, !track.title.isEmpty, !track.artist.name.isEmpty else { return nil }
         let end = start.addingTimeInterval(Double(track.duration))
         guard now < end else { return nil }
-        return (end, NowPlaying(station: station, source: source, title: track.title, artist: track.artist.name))
+        return (end, NowPlaying(station: station, source: source, title: track.title, artist: track.artist.name,
+                                startedAt: start, endsAt: end))
     }
 
     private struct BelgianPlay: Decodable {
@@ -94,9 +123,17 @@ public actor Playlist {
         guard let start = parser.date(from: play.playtime) ?? ISO8601DateFormatter().date(from: play.playtime),
               start <= now else { return nil }
         // Some live recordings have no catalogue match. Limit those to a short window.
-        let end = start.addingTimeInterval(min(play.track?.spotify?.length ?? 240, 900))
+        let length = play.track?.spotify?.length
+        let end = start.addingTimeInterval(min(length ?? 240, 900))
         guard now < end else { return nil }
-        return (end, NowPlaying(station: station, source: source, title: play.title, artist: play.artist))
+        let timed = length.map { $0 <= 900 } ?? false
+        return (end, NowPlaying(station: station, source: source, title: play.title, artist: play.artist,
+                                startedAt: timed ? start : nil, endsAt: timed ? end : nil))
+    }
+
+    /// Looks up the song for a broadcast and keeps its radio state.
+    public func current(_ broadcast: NowPlaying) async -> NowPlaying {
+        await current(station: broadcast.station, source: broadcast.source).with(radio: broadcast)
     }
 
     public func current(station: String, source: String) async -> NowPlaying {

@@ -15,6 +15,8 @@ final class ServerTests: XCTestCase {
         XCTAssertEqual(try song(0)?.headline, "Test")
         XCTAssertEqual(try song(179)?.detail, "Band · Joe")
         XCTAssertNil(try song(180))
+        XCTAssertEqual(try song(0)?.startedAt, now)
+        XCTAssertEqual(try song(0)?.endsAt, now.addingTimeInterval(180))
     }
 
     func testStudioBrusselAliasesAndTiming() throws {
@@ -28,8 +30,49 @@ final class ServerTests: XCTestCase {
         let data = Data(#"[{"artist":"Band","channel":"stubru","title":"Song","playtime":"2026-12-17T00:48:08.684000+01:00","track":{"spotify":{"length":226.413}}}]"#.utf8)
         let result = try Playlist.decodeBelgianPlay(data, station: "StuBru", source: "DAB", now: now)
         XCTAssertEqual(result?.1.detail, "Band · StuBru")
+        XCTAssertNotNil(result?.1.endsAt)
+        let unknownLength = Data(#"[{"artist":"Band","channel":"stubru","title":"Song","playtime":"2026-12-17T00:48:08.684000+01:00"}]"#.utf8)
+        let untimed = try XCTUnwrap(Playlist.decodeBelgianPlay(unknownLength, station: "StuBru", source: "DAB", now: now)?.1)
+        XCTAssertEqual(untimed.title, "Song")
+        XCTAssertNil(untimed.endsAt)
         XCTAssertNil(try Playlist.decodeBelgianPlay(data, station: "MNM", source: "DAB", now: now))
         XCTAssertNil(try Playlist.decodeBelgianPlay(data, station: "StuBru", source: "DAB", now: now.addingTimeInterval(180)))
+    }
+
+    func testNowPlayingDecodesStateFromOlderServer() throws {
+        let old = try JSONDecoder().decode(NowPlaying.self, from: Data(#"{"station":"Joe","source":"DAB"}"#.utf8))
+        XCTAssertEqual(old, NowPlaying(station: "Joe", source: "DAB"))
+        let radio = NowPlaying(station: "Joe", source: "DAB", volume: 9, battery: 80, canSkip: true)
+        let song = NowPlaying(station: "Joe", source: "DAB", title: "Test", artist: "Band").with(radio: radio)
+        XCTAssertEqual(song.title, "Test")
+        XCTAssertEqual(song.volume, 9)
+        XCTAssertEqual(try JSONDecoder().decode(NowPlaying.self, from: JSONEncoder().encode(song)), song)
+    }
+
+    func testFavoritesStepAcrossBandsAndWrap() {
+        func status(_ source: RadioSource) -> StatusRecord {
+            StatusRecord(source: source, rawSource: source.rawValue, submode: 0, batteryLevel: 70,
+                         ambiguousStatus: 0, language: 0, dabStationCount: 0)
+        }
+        let fm = FMStation(preset: 1, frequencyHundredthsMHz: 9870, name: nil)
+        let joe = DABStation(preset: 1, stationIndex: 4, name: "JOE")
+        let mnm = DABStation(preset: 2, stationIndex: 9, name: "MNM")
+        var state = RadioState(currentFMStation: fm, fmPresets: [fm], currentDABStation: joe,
+                               dabPresets: [joe, mnm], status: status(.dab))
+        XCTAssertEqual(state.adjacentFavorite(forward: true), .dab(mnm))
+        XCTAssertEqual(state.adjacentFavorite(forward: false), .fm(fm))
+        XCTAssertEqual(state.nowPlaying, NowPlaying(station: "JOE", source: "DAB", battery: 70, canSkip: true))
+        state.status = status(.fm)
+        XCTAssertEqual(state.adjacentFavorite(forward: false), .dab(mnm))
+        XCTAssertEqual(state.nowPlaying?.station, "98.70 MHz")
+        state.currentFMStation = FMStation(preset: 0, frequencyHundredthsMHz: 10000, name: nil)
+        XCTAssertEqual(state.adjacentFavorite(forward: true), .fm(fm))
+        XCTAssertEqual(state.adjacentFavorite(forward: false), .dab(mnm))
+        state.dabPresets = []
+        XCTAssertNil(state.adjacentFavorite(forward: true))
+        XCTAssertEqual(state.nowPlaying?.canSkip, false)
+        state.isPoweredOn = false
+        XCTAssertNil(state.nowPlaying)
     }
 
     #if canImport(Darwin)
