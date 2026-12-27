@@ -38,6 +38,9 @@ The D-Bus dependency is Linux-only. It is pure Swift, supports Swift 6 concurren
 delivery through `AsyncStream`, and uses SwiftNIO rather than blocking a thread or a server event
 loop. The package does not implement Bluetooth or the D-Bus wire protocol itself.
 
+`RadioServer` controls a radio through the DeWalt Sound Server. `RemoteAccess` holds the end-to-end
+encryption that the app and the server use when they communicate through a relay.
+
 ## Building
 
 On macOS:

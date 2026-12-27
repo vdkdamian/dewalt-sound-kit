@@ -13,6 +13,7 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/wendylabsinc/dbus.git", exact: "0.4.1"),
+        .package(url: "https://github.com/apple/swift-crypto.git", "4.0.0"..<"5.0.0"),
     ],
     targets: [
         .target(
@@ -21,6 +22,11 @@ let package = Package(
                 .product(
                     name: "DBUS",
                     package: "dbus",
+                    condition: .when(platforms: [.linux])
+                ),
+                .product(
+                    name: "Crypto",
+                    package: "swift-crypto",
                     condition: .when(platforms: [.linux])
                 ),
             ]

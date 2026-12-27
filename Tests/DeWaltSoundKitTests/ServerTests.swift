@@ -75,6 +75,29 @@ final class ServerTests: XCTestCase {
         XCTAssertNil(state.nowPlaying)
     }
 
+    func testRoutePrefersFirstAnswerAndRemembersIt() async {
+        let routes = RouteSelector()
+        let none = await routes.select { _ in false }
+        XCTAssertNil(none)
+        let away = await routes.select { $0 == .remote }
+        XCTAssertEqual(away, .remote)
+        let remembered = await routes.select { _ in false }
+        XCTAssertEqual(remembered, .remote)
+        await routes.forget()
+        let home = await routes.select { route in
+            if route == .remote { try? await Task.sleep(for: .seconds(30)) }
+            return !Task.isCancelled
+        }
+        XCTAssertEqual(home, .home)
+    }
+
+    func testRemoteRouteExpires() async {
+        let routes = RouteSelector(remoteLifetime: .zero)
+        _ = await routes.select { $0 == .remote }
+        let route = await routes.select { $0 == .home }
+        XCTAssertEqual(route, .home)
+    }
+
     #if canImport(Darwin)
     func testServerOrigin() throws {
         XCTAssertEqual(try RadioServer.endpoint("pi.local").absoluteString, "http://pi.local:8080")
