@@ -126,5 +126,25 @@ final class ServerTests: XCTestCase {
         XCTAssertEqual(snapshot.radioState.dabStations.first?.isActive, false)
         XCTAssertEqual(snapshot.radioState.favorites.count, 1)
     }
+
+    func testSnapshotTellsWhetherOnlyTheRadioIsAway() throws {
+        func snapshot(_ state: String, desired: String = "connected", bluetooth: String = "poweredOn",
+                      radio: String = "\"08C481F8-FDE1-4589-AE09-103AF1EA33BD\"", updated: String = "null") throws -> ServerSnapshot {
+            let json = """
+            {"connection":{"state":"\(state)","bluetoothAvailability":"\(bluetooth)","desiredState":"\(desired)"},
+             "configuredRadioID":\(radio),"stateIsLive":false,"lastUpdated":\(updated),
+             "state":{"dabStations":[],"dabPresets":[],"fmPresets":[]}}
+            """
+            return try JSONDecoder().decode(ServerSnapshot.self, from: Data(json.utf8))
+        }
+        XCTAssertTrue(try snapshot("unavailable").radioIsAway)
+        XCTAssertTrue(try snapshot("scanning").radioIsAway)
+        XCTAssertFalse(try snapshot("connected").radioIsAway)
+        XCTAssertFalse(try snapshot("unavailable", bluetooth: "poweredOff").radioIsAway)
+        XCTAssertFalse(try snapshot("disconnected", desired: "released").radioIsAway)
+        XCTAssertFalse(try snapshot("disconnected", radio: "null").radioIsAway)
+        XCTAssertNil(try snapshot("unavailable").stateDate)
+        XCTAssertEqual(try snapshot("unavailable", updated: "1798580000").stateDate, Date(timeIntervalSince1970: 1_798_580_000))
+    }
     #endif
 }

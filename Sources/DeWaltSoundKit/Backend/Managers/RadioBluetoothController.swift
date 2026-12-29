@@ -28,6 +28,8 @@ public final class RadioBluetoothController {
     public private(set) var radioStateIsLive = false {
         didSet { publish(.radioStateLivenessChanged(radioStateIsLive)) }
     }
+    /// When the radio last sent something. The state can be outdated after this once the link is lost.
+    public private(set) var radioStateDate: Date?
     public private(set) var lastError: String? {
         didSet { publish(.errorChanged(lastError)) }
     }
@@ -46,6 +48,8 @@ public final class RadioBluetoothController {
     @ObservationIgnored private var scanTask: Task<Void, Never>?
     @ObservationIgnored private var scanTimeoutTask: Task<Void, Never>?
     @ObservationIgnored private var reconnectTask: Task<Void, Never>?
+    @ObservationIgnored private let powerPollInterval: Duration
+    @ObservationIgnored private var powerPollTask: Task<Void, Never>?
     @ObservationIgnored private var activeRadioID: UUID?
     @ObservationIgnored private var linkIsReady = false
     @ObservationIgnored private var packetReassembler = PacketReassembler()
@@ -82,8 +86,10 @@ public final class RadioBluetoothController {
         codeStore: any AuthorizationCodeStoring = AuthorizationCodeStore(),
         knownRadioStore: KnownRadioStore = KnownRadioStore(),
         reconnectPolicy: ReconnectPolicy = .production,
+        powerPollInterval: Duration = .seconds(30),
         autoReconnect: Bool = true
     ) {
+        self.powerPollInterval = powerPollInterval
         self.transport = transport
         self.codeStore = codeStore
         self.knownRadioStore = knownRadioStore
@@ -97,6 +103,7 @@ public final class RadioBluetoothController {
         scanTask?.cancel()
         scanTimeoutTask?.cancel()
         reconnectTask?.cancel()
+        powerPollTask?.cancel()
         authorizationTimeoutTask?.cancel()
         authorizationRetryTask?.cancel()
         currentWriteTask?.cancel()
@@ -258,6 +265,8 @@ public final class RadioBluetoothController {
     public func setPower(_ isOn: Bool) async throws {
         try requireAuthorization()
         try await send(RadioCommandEncoder.setPower(isOn))
+        // Ask soon whether it worked, in case the radio does not report the change itself.
+        pollPower(after: min(.seconds(1), powerPollInterval))
     }
 
     public func requestPowerStatus() async throws {
@@ -382,7 +391,10 @@ public final class RadioBluetoothController {
         try Task.checkCancellation()
         cancelScanTasks()
         resetConnectionData(keepingDiscovery: true)
-        if radioStateRadioID != radioID { radioState = RadioState() }
+        if radioStateRadioID != radioID {
+            radioState = RadioState()
+            radioStateDate = nil
+        }
         let session = connectionGeneration
         activeRadioID = radioID
         connectedRadio = discoveredRadios.first(where: { $0.id == radioID })
@@ -525,9 +537,29 @@ public final class RadioBluetoothController {
         try codeStore.save(code, for: radioID)
         knownRadioStore.save(radioID)
         radioStateRadioID = radioID
+        // The radio may have been switched while it was out of reach.
+        radioState.isPoweredOn = nil
         connectionState = .authorized
         reconnectAttempt = 0
         try await write(RadioCommandEncoder.statusRequest())
+        pollPower(after: .zero)
+    }
+
+    /// The radio is not known to report every change of its power, so ask for it as long as the link is up.
+    private func pollPower(after delay: Duration) {
+        powerPollTask?.cancel()
+        let session = connectionGeneration
+        let interval = powerPollInterval
+        powerPollTask = Task { [weak self] in
+            var delay = delay
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: delay) } catch { return }
+                guard let self, self.connectionGeneration == session, self.connectionState == .authorized else { return }
+                // Not written with `send`: a question in the background may not end a working connection.
+                self.enqueue(QueuedWrite(data: RadioCommandEncoder.powerStatusRequest(), containsCredential: false)) { _ in }
+                delay = interval
+            }
+        }
     }
 
     private func awaitAcknowledgement(
@@ -758,7 +790,10 @@ public final class RadioBluetoothController {
     }
 
     private func handle(_ response: RadioResponse) {
-        if connectionState == .authorized { radioStateIsLive = true }
+        if connectionState == .authorized {
+            radioStateIsLive = true
+            radioStateDate = Date()
+        }
         switch response {
         case let .audioParameters(value): radioState.audioParameters = value
         case let .fmNowPlaying(value): radioState.currentFMStation = value
@@ -876,6 +911,8 @@ public final class RadioBluetoothController {
         authorizationTimeoutTask = nil
         cancelAuthorizationRetry()
         authorizationHandshake.reset()
+        powerPollTask?.cancel()
+        powerPollTask = nil
         radioStateIsLive = false
         if !keepingDiscovery { discoveredRadios = [] }
         resumeReply(with: .failure(reason))
