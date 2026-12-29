@@ -229,6 +229,78 @@ final class RadioBluetoothControllerTests: XCTestCase {
         XCTAssertEqual(harness.controller.connectionState, .disconnected)
     }
 
+    func testSilentRadioGetsTheSavedPINAgainWithoutReportingAFailure() async throws {
+        let harness = makeHarness()
+        let radioID = UUID()
+        await discover(radioID, in: harness)
+        try await reconnectWithoutReply(radioID, in: harness)
+        let pin = try RadioCommandEncoder.registerUserCode("1234")
+        let writes = harness.transport.writes.count
+
+        await waitUntil { harness.transport.writes.count > writes }
+        XCTAssertEqual(harness.transport.writes.last, pin)
+        XCTAssertEqual(harness.controller.connectionState, .authorizing)
+        XCTAssertNil(harness.controller.lastError)
+
+        harness.transport.emit(.notification(Data([0x61, 0x01])))
+        await waitUntil { harness.controller.connectionState == .authorized }
+        XCTAssertEqual(harness.transport.disconnectCount, 0)
+    }
+
+    func testRadioThatStaysSilentIsReconnected() async throws {
+        let harness = makeHarness()
+        let radioID = UUID()
+        await discover(radioID, in: harness)
+        try await reconnectWithoutReply(radioID, in: harness)
+        let scans = harness.transport.startScanCount
+
+        await waitUntil { harness.transport.startScanCount > scans }
+        XCTAssertEqual(harness.transport.disconnectCount, 1)
+        XCTAssertTrue(harness.controller.lastError?.contains("timed out") == true)
+    }
+
+    func testRejectedPINIsReportedAndNotRepeated() async throws {
+        let harness = makeHarness()
+        let radioID = UUID()
+        await discover(radioID, in: harness)
+        try await reconnectWithoutReply(radioID, in: harness)
+        let before = harness.transport.writes.count
+        await waitUntil { harness.transport.writes.count > before }
+
+        harness.transport.emit(.notification(Data([0x61, 0x00])))
+        await waitUntil {
+            if case .failed = harness.controller.connectionState { true } else { false }
+        }
+        let writes = harness.transport.writes.count
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(harness.transport.writes.count, writes)
+        XCTAssertEqual(harness.transport.disconnectCount, 0)
+    }
+
+    func testDisconnectStopsRepeatingThePIN() async throws {
+        let harness = makeHarness()
+        let radioID = UUID()
+        await discover(radioID, in: harness)
+        try await reconnectWithoutReply(radioID, in: harness)
+
+        await harness.controller.disconnect()
+        let writes = harness.transport.writes.count
+        try await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(harness.transport.writes.count, writes)
+        XCTAssertEqual(harness.controller.connectionState, .disconnected)
+    }
+
+    /// Pairs once, loses the link and lets the automatic connection send the saved PIN unanswered.
+    private func reconnectWithoutReply(_ radioID: UUID, in harness: Harness) async throws {
+        try await authorize(radioID, in: harness)
+        let writes = harness.transport.writes.count
+        let scans = harness.transport.startScanCount
+        harness.transport.emit(.disconnected(deviceID: radioID, reason: nil))
+        await waitUntil { harness.transport.startScanCount > scans }
+        await discover(radioID, in: harness)
+        await waitUntil { harness.transport.writes.count > writes }
+    }
+
     private func makeHarness(configuredRadioID: UUID? = nil, autoReconnect: Bool = true) -> Harness {
         let transport = MockBluetoothTransport()
         let store = TestAuthorizationCodeStore()
@@ -243,7 +315,9 @@ final class RadioBluetoothControllerTests: XCTestCase {
             knownRadioStore: knownRadioStore,
             reconnectPolicy: ReconnectPolicy(
                 delays: [.zero, .milliseconds(10)],
-                scanDuration: .milliseconds(50)
+                scanDuration: .milliseconds(50),
+                authorizationTimeout: .milliseconds(60),
+                authorizationRetryDelays: [.milliseconds(20), .milliseconds(20)]
             ),
             powerPollInterval: .milliseconds(10),
             autoReconnect: autoReconnect

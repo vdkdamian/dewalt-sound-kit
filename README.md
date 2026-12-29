@@ -129,6 +129,8 @@ platforms.
 - Discovery results are deduplicated by stable platform identifier.
 - Manual discovery ends after 30 seconds; automatic reconnect scans use 15-second windows.
 - Unexpected disconnects retry with bounded exponential delays up to 30 seconds.
+- A saved PIN that the radio leaves unanswered is sent again three times. If the radio stays silent,
+  the link is restarted. A PIN that the radio rejects is reported and not repeated.
 - Explicit `disconnect()` cancels pending work and suppresses reconnect for that controller
   instance.
 - Adapter power loss cancels the current session. Reconnect resumes when the adapter becomes
