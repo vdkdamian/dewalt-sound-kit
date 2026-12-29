@@ -98,7 +98,37 @@ final class RadioBluetoothControllerTests: XCTestCase {
         try await harness.controller.setPower(false)
         try await harness.controller.setPower(true)
 
-        XCTAssertEqual(harness.transport.writes.suffix(2), [Data([0x66, 0]), Data([0x66, 1])])
+        XCTAssertEqual(harness.transport.writes.filter { $0.first == 0x66 }, [Data([0x66, 0]), Data([0x66, 1])])
+    }
+
+    func testAsksForPowerWhileConnectedAndForgetsItOnReconnect() async throws {
+        let harness = makeHarness()
+        let radioID = UUID()
+        func questions() -> Int { harness.transport.writes.count { $0 == Data([0x68]) } }
+        await discover(radioID, in: harness)
+        XCTAssertNil(harness.controller.radioStateDate)
+        try await authorize(radioID, in: harness)
+        await waitUntil { questions() >= 3 }
+
+        harness.transport.emit(.notification(Data([0x68, 1])))
+        await waitUntil { harness.controller.radioState.isPoweredOn == true }
+        let date = try XCTUnwrap(harness.controller.radioStateDate)
+
+        harness.transport.emit(.disconnected(deviceID: radioID, reason: "link loss"))
+        await waitUntil { harness.controller.connectionState != .authorized }
+        XCTAssertFalse(harness.controller.radioStateIsLive)
+        XCTAssertEqual(harness.controller.radioStateDate, date)
+        let asked = questions()
+        try await Task.sleep(for: .milliseconds(60))
+        XCTAssertEqual(questions(), asked)
+
+        // The code is saved now, so one acknowledgement is enough.
+        let writes = harness.transport.writes.count
+        harness.transport.emit(.discovered(BluetoothTransportDevice(id: radioID, name: "Test Radio", rssi: -42)))
+        await waitUntil { harness.transport.writes.count > writes }
+        harness.transport.emit(.notification(Data([0x61, 0x01])))
+        await waitUntil { harness.controller.connectionState == .authorized }
+        XCTAssertNil(harness.controller.radioState.isPoweredOn)
     }
 
     func testMalformedNotificationDoesNotPublishUserFacingError() async throws {
@@ -215,6 +245,7 @@ final class RadioBluetoothControllerTests: XCTestCase {
                 delays: [.zero, .milliseconds(10)],
                 scanDuration: .milliseconds(50)
             ),
+            powerPollInterval: .milliseconds(10),
             autoReconnect: autoReconnect
         )
         return Harness(controller: controller, transport: transport)
