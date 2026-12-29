@@ -33,6 +33,9 @@ public struct ServerSnapshot: Decodable, Sendable {
     public let configuredRadioID: UUID?
     public let connectedRadio: Device?
     public let stateIsLive: Bool
+    private let lastUpdated: Int?
+    /// When the server last heard from the radio. Nil if it never did, or if the server is older than version 1.4.
+    public var stateDate: Date? { lastUpdated.map { Date(timeIntervalSince1970: TimeInterval($0)) } }
     public var model: String? { state.modelIdentifier }
     public var firmware: String? { state.firmwareVersionIdentifier }
     public var released: Bool { connection.desiredState == "released" }
@@ -45,6 +48,15 @@ public struct ServerSnapshot: Decodable, Sendable {
         case "unsupported": .unsupported
         case "resetting": .resetting
         default: .unknown
+        }
+    }
+
+    /// The server works and looks for the radio, but cannot reach it. The radio is off or out of range.
+    public var radioIsAway: Bool {
+        guard configuredRadioID != nil, !shouldResume, availability == .poweredOn else { return false }
+        return switch connectionState {
+        case .authorized, .authorizationCodeRequired, .awaitingPairingAcknowledgement, .authorizing, .failed: false
+        default: true
         }
     }
 
