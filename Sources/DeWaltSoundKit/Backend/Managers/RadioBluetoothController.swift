@@ -51,6 +51,7 @@ public final class RadioBluetoothController {
     @ObservationIgnored private var packetReassembler = PacketReassembler()
     @ObservationIgnored private var authorizationHandshake = AuthorizationHandshake()
     @ObservationIgnored private var authorizationTimeoutTask: Task<Void, Never>?
+    @ObservationIgnored private var authorizationRetryTask: Task<Void, Never>?
     @ObservationIgnored private var authorizationAttempt = 0
     @ObservationIgnored private var pendingReply: CheckedContinuation<ConnectivityReply, any Error>?
     @ObservationIgnored private var writeQueue: [QueuedWrite] = []
@@ -97,6 +98,7 @@ public final class RadioBluetoothController {
         scanTimeoutTask?.cancel()
         reconnectTask?.cancel()
         authorizationTimeoutTask?.cancel()
+        authorizationRetryTask?.cancel()
         currentWriteTask?.cancel()
     }
 
@@ -167,6 +169,8 @@ public final class RadioBluetoothController {
 
     public func pairWithNewCode() async throws {
         guard activeRadioID != nil, linkIsReady else { throw RadioBluetoothError.radioNotReady }
+        guard pendingReply == nil else { throw RadioBluetoothError.authorizationAlreadyInProgress }
+        cancelAuthorizationRetry()
         let session = connectionGeneration
         do {
             try await requestNewCode(session: session)
@@ -184,6 +188,7 @@ public final class RadioBluetoothController {
             throw RadioBluetoothError.authorizationAlreadyInProgress
         }
 
+        cancelAuthorizationRetry()
         let session = connectionGeneration
         do {
             if let savedCode = try codeStore.code(for: radioID) {
@@ -199,6 +204,7 @@ public final class RadioBluetoothController {
             }
         } catch {
             markFailed(error, session: session)
+            startAuthorizationRetry(after: error, radioID: radioID, session: session)
             throw error
         }
     }
@@ -424,9 +430,77 @@ public final class RadioBluetoothController {
                 try await requestNewCode(session: session)
             }
         } catch {
-            markFailed(error, session: session)
+            let retrying = startAuthorizationRetry(after: error, radioID: radioID, session: session)
+            // Nobody is waiting for an automatic connection, so report it only when retrying fails too.
+            if retrying, automatically {
+                logger.error("\(error.localizedDescription) Trying the saved PIN again.")
+                connectionState = .authorizing
+            } else {
+                markFailed(error, session: session)
+            }
             throw error
         }
+    }
+
+    /// The radio sometimes stays silent after the saved PIN is sent, while the link stays up.
+    /// Without a retry the controller would wait on that link until somebody intervenes.
+    @discardableResult
+    private func startAuthorizationRetry(
+        after error: any Error, radioID: UUID, session: Int
+    ) -> Bool {
+        guard session == connectionGeneration, Self.canRetryAuthorization(after: error),
+              let savedCode = try? codeStore.code(for: radioID),
+              let packet = try? RadioCommandEncoder.registerUserCode(savedCode)
+        else { return false }
+
+        let delays = reconnectPolicy.authorizationRetryDelays
+        authorizationRetryTask?.cancel()
+        authorizationRetryTask = Task { [weak self] in
+            var lastFailure = error
+            for delay in delays {
+                do { try await Task.sleep(for: delay) } catch { return }
+                guard let self, !Task.isCancelled, session == self.connectionGeneration else { return }
+                do {
+                    try await self.authorize(
+                        with: savedCode, packet: packet, request: .savedCode,
+                        radioID: radioID, session: session
+                    )
+                    return
+                } catch {
+                    guard !Task.isCancelled, session == self.connectionGeneration else { return }
+                    guard Self.canRetryAuthorization(after: error) else {
+                        self.markFailed(error, session: session)
+                        return
+                    }
+                    lastFailure = error
+                }
+            }
+            await self?.restartLink(after: lastFailure, session: session)
+        }
+        return true
+    }
+
+    /// A PIN that the radio rejects needs the user. Silence or a failed write does not.
+    private static func canRetryAuthorization(after error: any Error) -> Bool {
+        switch error as? RadioBluetoothError {
+        case .authorizationTimedOut, .writeFailed: true
+        default: false
+        }
+    }
+
+    private func cancelAuthorizationRetry() {
+        authorizationRetryTask?.cancel()
+        authorizationRetryTask = nil
+    }
+
+    private func restartLink(after error: any Error, session: Int) async {
+        guard session == connectionGeneration else { return }
+        reportError(error.localizedDescription, transitionToFailure: false)
+        await transport.disconnect()
+        guard session == connectionGeneration else { return }
+        resetConnectionData(keepingDiscovery: true, reason: error)
+        connectionState = .disconnected
+        startAutomaticReconnect()
     }
 
     private func requestNewCode(session: Int) async throws {
@@ -471,8 +545,8 @@ public final class RadioBluetoothController {
                     (continuation: CheckedContinuation<ConnectivityReply, any Error>) in
                     pendingReply?.resume(throwing: CancellationError())
                     pendingReply = continuation
-                    authorizationTimeoutTask = Task { [weak self] in
-                        do { try await Task.sleep(for: .seconds(10)) } catch { return }
+                    authorizationTimeoutTask = Task { [weak self, timeout = reconnectPolicy.authorizationTimeout] in
+                        do { try await Task.sleep(for: timeout) } catch { return }
                         self?.authorizationTimedOut(attempt: attempt)
                     }
                     enqueue(QueuedWrite(data: packet, containsCredential: containsCredential)) {
@@ -800,6 +874,7 @@ public final class RadioBluetoothController {
         packetReassembler.reset()
         authorizationTimeoutTask?.cancel()
         authorizationTimeoutTask = nil
+        cancelAuthorizationRetry()
         authorizationHandshake.reset()
         radioStateIsLive = false
         if !keepingDiscovery { discoveredRadios = [] }
@@ -880,6 +955,9 @@ public final class RadioBluetoothController {
 struct ReconnectPolicy: Sendable {
     let delays: [Duration]
     let scanDuration: Duration
+    var authorizationTimeout: Duration = .seconds(10)
+    /// The pauses before the saved PIN is sent again on the same link.
+    var authorizationRetryDelays: [Duration] = [.seconds(2), .seconds(5), .seconds(10)]
 
     static let production = ReconnectPolicy(
         delays: [.zero, .seconds(1), .seconds(2), .seconds(4), .seconds(8), .seconds(16), .seconds(30)],
